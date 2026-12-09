@@ -56,7 +56,8 @@ def _fake_llm(monkeypatch, replies, status=200):
                                          "usage": {"prompt_tokens": 30, "completion_tokens": 10}})
 
     c = OpenAICompatClient("fake", "http://x/v1", "fake", None, 5, transport=httpx.MockTransport(handler))
-    monkeypatch.setattr("app.services.ai_screen_service.get_llm", lambda: LLMRouter([c]))
+    for mod in ("ai_screen_service", "ai_research_service"):
+        monkeypatch.setattr(f"app.services.{mod}.get_llm", lambda: LLMRouter([c]))
 
 
 def _post(client, token, q="tech stocks up 2%"):
@@ -103,3 +104,52 @@ def test_screen_503_when_no_model_reachable(client, monkeypatch):
 def test_screen_rejects_invalid_enum_values(client, monkeypatch):
     _fake_llm(monkeypatch, ['{"rules":[{"field":"price","op":">","value":"1"}],"join":"XOR"}'] * 2)
     assert _post(client, _token(client)).status_code == 502
+
+
+# ---- research narration ----
+from app.services import ai_research_service as narr  # noqa: E402
+from app.services import research_service as rs  # noqa: E402
+from tests.test_research import company, peer  # noqa: E402
+
+
+def _stub_research(monkeypatch):
+    monkeypatch.setattr(rs, "_yf", type("Y", (), {"company": lambda self, s: company(), "peer_stats": lambda self, s: peer(s, 40.0)})())
+    rs._cache.clear()
+    narr._cache.clear()
+
+
+def _narrate(client, token, symbol="TST"):
+    return client.post("/api/v1/ai/research/narrate", json={"symbol": symbol}, headers=auth(token))
+
+
+def test_narrate_requires_auth(client):
+    assert client.post("/api/v1/ai/research/narrate", json={"symbol": "TST"}).status_code == 401
+
+
+def test_narrate_ok_flags_invented_numbers_and_caches(client, monkeypatch, engine_session):
+    _stub_research(monkeypatch)
+    tok = _token(client)
+    text = "Test Inc. grew sales 25.0% in the latest quarter. Its P/E is 30.0 and it earned 87.3% margins."
+    _fake_llm(monkeypatch, [text])
+    r = _narrate(client, tok)
+    assert r.status_code == 200
+    b = r.json()
+    assert b["warnings"] == ["87.3"] and b["cached"] is False and b["provider"] == "fake"
+    uid = engine_session.execute(__import__("sqlalchemy").text("SELECT id FROM users")).scalar_one()
+    assert tokens_used_today(engine_session, uid) == 40
+    again = _narrate(client, tok).json()  # same facts: served from cache, no tokens, no second model call
+    assert again["cached"] is True and again["text"] == b["text"] and tokens_used_today(engine_session, uid) == 40
+
+
+def test_narrate_503_without_model_and_404_unknown(client, monkeypatch):
+    _stub_research(monkeypatch)
+    tok = _token(client)
+    _fake_llm(monkeypatch, [], status=503)
+    assert _narrate(client, tok).status_code == 503
+
+    def nf(self, s):
+        raise rs.SymbolNotFound(s)
+
+    monkeypatch.setattr(rs, "_yf", type("Y", (), {"company": nf})())
+    rs._cache.clear()
+    assert _narrate(client, tok, "ZZZ").status_code == 404

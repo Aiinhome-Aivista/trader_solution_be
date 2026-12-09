@@ -3,6 +3,7 @@
 quoteSummary needs a cookie + "crumb" handshake; both are cached and refreshed once when Yahoo rejects them.
 Unofficial and best-effort: fields can be missing or renamed, so every consumer must tolerate None.
 """
+
 import threading
 import time
 from datetime import UTC, datetime
@@ -14,8 +15,12 @@ _SUMMARY = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/"
 _SERIES = "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
 _MODULES = "price,assetProfile,summaryDetail,defaultKeyStatistics,financialData,recommendationTrend"
 SERIES_TYPES = {
-    "revenue_q": "quarterlyOperatingRevenue", "gross_q": "quarterlyGrossProfit", "op_income_q": "quarterlyOperatingIncome",
-    "net_income_q": "quarterlyNetIncome", "revenue_y": "annualOperatingRevenue", "net_income_y": "annualNetIncome",
+    "revenue_q": "quarterlyOperatingRevenue",
+    "gross_q": "quarterlyGrossProfit",
+    "op_income_q": "quarterlyOperatingIncome",
+    "net_income_q": "quarterlyNetIncome",
+    "revenue_y": "annualOperatingRevenue",
+    "net_income_y": "annualNetIncome",
     "fcf_y": "annualFreeCashFlow",
 }
 _CRUMB_TTL = 6 * 3600
@@ -37,7 +42,7 @@ def _raw(v):
 
 
 def _flat(module: dict | None) -> dict:
-    return {k: _raw(v) for k, v in (module or {}).items() if not isinstance(v, (list, dict)) or isinstance(v, dict)}
+    return {k: _raw(v) for k, v in (module or {}).items() if not isinstance(v, list)}
 
 
 class YahooFundamentals:
@@ -82,8 +87,10 @@ class YahooFundamentals:
 
     def _series(self, symbol: str) -> dict[str, list[dict]]:
         try:
-            r = self._http.get(_SERIES + symbol, params={"type": ",".join(SERIES_TYPES.values()), "period1": 1577836800,
-                                                         "period2": int(datetime.now(UTC).timestamp())})
+            r = self._http.get(
+                _SERIES + symbol,
+                params={"type": ",".join(SERIES_TYPES.values()), "period1": 1577836800, "period2": int(datetime.now(UTC).timestamp())},
+            )
         except httpx.HTTPError:
             return {}
         if r.status_code != 200:
@@ -91,7 +98,9 @@ class YahooFundamentals:
         by_type = {}
         for x in (r.json().get("timeseries") or {}).get("result") or []:
             t = (x.get("meta") or {}).get("type", [None])[0]
-            by_type[t] = [{"date": p["asOfDate"], "value": _raw(p.get("reportedValue"))} for p in (x.get(t) or []) if p and p.get("reportedValue")]
+            by_type[t] = [
+                {"date": p["asOfDate"], "value": _raw(p.get("reportedValue"))} for p in (x.get(t) or []) if p and p.get("reportedValue")
+            ]
         return {k: sorted(by_type.get(v, []), key=lambda p: p["date"]) for k, v in SERIES_TYPES.items()}
 
     def company(self, symbol: str) -> dict:
@@ -100,8 +109,11 @@ class YahooFundamentals:
         trend = ((res.get("recommendationTrend") or {}).get("trend") or [{}])[0]
         return {
             "symbol": symbol,
-            "price": _flat(res.get("price")), "profile": _flat(res.get("assetProfile")), "summary": _flat(res.get("summaryDetail")),
-            "stats": _flat(res.get("defaultKeyStatistics")), "fin": _flat(res.get("financialData")),
+            "price": _flat(res.get("price")),
+            "profile": _flat(res.get("assetProfile")),
+            "summary": _flat(res.get("summaryDetail")),
+            "stats": _flat(res.get("defaultKeyStatistics")),
+            "fin": _flat(res.get("financialData")),
             "reco": {k: trend.get(k) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")} if trend else {},
             "series": self._series(symbol),
         }
@@ -109,8 +121,14 @@ class YahooFundamentals:
     def peer_stats(self, symbol: str) -> dict | None:
         """Lighter fetch for peers: valuation and quality metrics only. None when the peer cannot be read."""
         try:
-            res = self._summary(symbol, "price,summaryDetail,defaultKeyStatistics,financialData")
+            res = self._summary(symbol, "price,assetProfile,summaryDetail,defaultKeyStatistics,financialData")
         except FundamentalsError:
             return None
-        return {"symbol": symbol, "price": _flat(res.get("price")), "summary": _flat(res.get("summaryDetail")),
-                "stats": _flat(res.get("defaultKeyStatistics")), "fin": _flat(res.get("financialData"))}
+        return {
+            "symbol": symbol,
+            "price": _flat(res.get("price")),
+            "profile": _flat(res.get("assetProfile")),
+            "summary": _flat(res.get("summaryDetail")),
+            "stats": _flat(res.get("defaultKeyStatistics")),
+            "fin": _flat(res.get("financialData")),
+        }

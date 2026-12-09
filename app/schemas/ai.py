@@ -28,3 +28,15 @@ class ScreenSpec(BaseModel):
     sort: ScreenSort | None = None
     limit: int = Field(default=15, ge=1, le=50)
     explain: str = Field(default="", max_length=200)
+
+
+class NarrateRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=15)
+
+
+class NarrateResponse(BaseModel):
+    text: str
+    warnings: list[str] = Field(default_factory=list)  # figures in `text` that are not in the underlying facts
+    provider: str
+    model: str
+    cached: bool = False
