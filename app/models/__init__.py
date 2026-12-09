@@ -1,3 +1,4 @@
+from app.models.ai import LlmUsage  # noqa: E402,F401
 from app.models.user import (  # noqa: F401  (imported so Alembic sees every table)
     AuditLog,
     Permission,

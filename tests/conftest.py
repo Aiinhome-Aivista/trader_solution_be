@@ -49,7 +49,7 @@ def client(engine):
     ratelimit.reset_local()
     with engine.begin() as c:
         c.execute(text("SET FOREIGN_KEY_CHECKS=0"))
-        for t in ("audit_logs", "refresh_tokens", "user_preferences", "user_roles", "users"):
+        for t in ("llm_usage", "audit_logs", "refresh_tokens", "user_preferences", "user_roles", "users"):
             c.execute(text(f"TRUNCATE TABLE {t}"))
         c.execute(text("SET FOREIGN_KEY_CHECKS=1"))
     with TestClient(app) as tc:

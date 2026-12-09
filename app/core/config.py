@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -20,6 +20,17 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: str = "http://localhost:5173"
+
+    # LLM: "gemini" (cloud), "local" (any OpenAI-compatible server: Ollama, LM Studio, llama.cpp) or
+    # "auto" (Gemini when a key is set, falling back to the local server if Gemini is unreachable).
+    llm_provider: str = "auto"
+    gemini_api_key: SecretStr | None = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_model: str = "gemini-2.5-flash"
+    local_llm_base_url: str = "http://localhost:11434/v1"  # Ollama default
+    local_llm_model: str = "llama3.1:8b"
+    llm_timeout_seconds: float = 60.0
+    llm_daily_token_budget: int = 200_000  # per user per UTC day; 0 disables the check
 
     access_token_minutes: int = 15
     refresh_token_days: int = 14

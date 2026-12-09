@@ -1,7 +1,7 @@
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auth, health, market, users
+from app.api.v1 import ai, auth, health, market, users
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 
@@ -28,6 +28,7 @@ def create_app() -> FastAPI:
     v1.include_router(auth.router)
     v1.include_router(users.router)
     v1.include_router(market.router)
+    v1.include_router(ai.router)
     app.include_router(v1)
     return app
 

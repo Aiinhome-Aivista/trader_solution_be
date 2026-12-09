@@ -25,10 +25,25 @@ def quotes(symbols: str = Query(..., description="Comma-separated Yahoo symbols"
 @router.get("/candles")
 def candles(symbol: str, tf: str = "1D"):
     if tf not in ms.CANDLE_RANGES:
-        raise HTTPException(422, "tf must be 1D, 1W or 1M")
+        raise HTTPException(422, "Unsupported timeframe: use " + ", ".join(ms.CANDLE_RANGES))
     (sym,) = _symbols(symbol, 1)
     try:
         return ms.candles(sym, tf)
+    except ms.UpstreamError:
+        raise HTTPException(502, "Market data provider unavailable") from None
+
+
+@router.get("/smc")
+def smc(symbol: str, tf: str = "1D"):
+    """Smart-money overlays (structure breaks, order blocks, fair value gaps, session levels) for a chart.
+
+    Descriptive only: these are rules applied to past candles, not predictions or advice.
+    """
+    if tf not in ms.CANDLE_RANGES:
+        raise HTTPException(422, "Unsupported timeframe: use " + ", ".join(ms.CANDLE_RANGES))
+    (sym,) = _symbols(symbol, 1)
+    try:
+        return {"symbol": sym, "tf": tf, "read": ms.smc_read(sym, tf)}
     except ms.UpstreamError:
         raise HTTPException(502, "Market data provider unavailable") from None
 
