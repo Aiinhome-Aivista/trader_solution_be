@@ -19,7 +19,7 @@ def _symbols(raw: str, max_n: int = 40) -> list[str]:
 
 @router.get("/quotes")
 def quotes(symbols: str = Query(..., description="Comma-separated Yahoo symbols")):
-    return ms.quotes(_symbols(symbols, 120))
+    return ms.quotes(_symbols(symbols, 250))
 
 
 @router.get("/candles")
