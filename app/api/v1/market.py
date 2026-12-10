@@ -3,11 +3,18 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.ratelimit import rate_limit
+from app.schemas.market import (
+    AssetClass,
+    MarketInstrument,
+    OptionsChainResponse,
+    PaginatedInstrumentsResponse,
+)
 from app.services import market_service as ms
+from app.services.market_catalog import OPTION_UNDERLYINGS
 
 router = APIRouter(prefix="/market", tags=["market"], dependencies=[Depends(rate_limit("market", 120, 60))])
 
-_SYM = re.compile(r"^[A-Za-z0-9.\-^=]{1,15}$")
+_SYM = re.compile(r"^[A-Za-z0-9.\-^=&]{1,20}$")
 
 
 def _symbols(raw: str, max_n: int = 40) -> list[str]:
@@ -19,7 +26,7 @@ def _symbols(raw: str, max_n: int = 40) -> list[str]:
 
 @router.get("/quotes")
 def quotes(symbols: str = Query(..., description="Comma-separated Yahoo symbols")):
-    return ms.quotes(_symbols(symbols, 120))
+    return ms.quotes(_symbols(symbols, 250))
 
 
 @router.get("/candles")
@@ -62,3 +69,102 @@ def search(q: str = Query(..., min_length=1, max_length=40)):
         return ms.search(q.strip())
     except ms.UpstreamError:
         raise HTTPException(502, "Search provider unavailable") from None
+
+
+@router.get("/instruments/{asset_class}", response_model=PaginatedInstrumentsResponse)
+def list_instruments(
+    asset_class: AssetClass,
+    q: str = "",
+    country: str = "",
+    exchange: str = "",
+    category: str = "",
+    issuer: str = "",
+    sector: str = "",
+    index_type: str = "",
+    base_currency: str = "",
+    quote_currency: str = "",
+    coin: str = "",
+    underlying: str = "",
+    min_aum: float | None = None,
+    max_expense_ratio: float | None = None,
+    min_market_cap: float | None = None,
+    min_volume: int | None = None,
+    max_spread: float | None = None,
+    sort_by: str = "symbol",
+    sort_dir: str = "asc",
+    sort_order: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+):
+    if asset_class == "options":
+        raise HTTPException(422, "Use /market/options for options chains")
+    return ms.list_instruments(
+        asset_class,
+        q=q,
+        country=country,
+        exchange=exchange,
+        category=category,
+        issuer=issuer,
+        sector=sector,
+        index_type=index_type,
+        base_currency=base_currency,
+        quote_currency=quote_currency,
+        coin=coin,
+        underlying=underlying,
+        min_aum=min_aum,
+        max_expense_ratio=max_expense_ratio,
+        min_market_cap=min_market_cap,
+        min_volume=min_volume,
+        max_spread=max_spread,
+        sort_by=sort_by,
+        sort_dir=sort_order or sort_dir,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/options/underlyings")
+def options_underlyings() -> list[str]:
+    return OPTION_UNDERLYINGS
+
+
+@router.get("/options", response_model=OptionsChainResponse)
+def options_chain(
+    underlying: str = "AAPL",
+    expiration: int | None = None,
+    option_type: str = "",
+    min_strike: float | None = None,
+    max_strike: float | None = None,
+    min_oi: int | None = None,
+    min_iv: float | None = None,
+    q: str = "",
+    sort_by: str = "strike",
+    sort_dir: str = "asc",
+    sort_order: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+):
+    (sym,) = _symbols(underlying, 1)
+    try:
+        return ms.get_options_chain(
+            sym,
+            expiration=expiration,
+            option_type=option_type,
+            min_strike=min_strike,
+            max_strike=max_strike,
+            min_oi=min_oi,
+            min_iv=min_iv,
+            q=q,
+            sort_by=sort_by,
+            sort_dir=sort_order or sort_dir,
+            page=page,
+            page_size=page_size,
+        )
+    except ms.UpstreamError:
+        raise HTTPException(502, f"Options chain unavailable for {sym}") from None
+
+
+@router.get("/instrument/{symbol}", response_model=MarketInstrument)
+def instrument_detail(symbol: str):
+    (sym,) = _symbols(symbol, 1)
+    return ms.get_instrument_detail(sym)
