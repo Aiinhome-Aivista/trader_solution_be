@@ -92,6 +92,7 @@ def list_instruments(
     max_spread: float | None = None,
     sort_by: str = "symbol",
     sort_dir: str = "asc",
+    sort_order: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ):
@@ -116,7 +117,7 @@ def list_instruments(
         min_volume=min_volume,
         max_spread=max_spread,
         sort_by=sort_by,
-        sort_dir=sort_dir,
+        sort_dir=sort_order or sort_dir,
         page=page,
         page_size=page_size,
     )
@@ -139,6 +140,7 @@ def options_chain(
     q: str = "",
     sort_by: str = "strike",
     sort_dir: str = "asc",
+    sort_order: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
 ):
@@ -154,7 +156,7 @@ def options_chain(
             min_iv=min_iv,
             q=q,
             sort_by=sort_by,
-            sort_dir=sort_dir,
+            sort_dir=sort_order or sort_dir,
             page=page,
             page_size=page_size,
         )
