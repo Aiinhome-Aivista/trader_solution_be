@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 60.0
     llm_daily_token_budget: int = 200_000  # per user per UTC day; 0 disables the check
 
+    finnhub_api_key: SecretStr | None = None
+    fmp_api_key: SecretStr | None = None
+    news_timeout_seconds: float = 10.0
+
     access_token_minutes: int = 15
     refresh_token_days: int = 14
 
