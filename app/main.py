@@ -1,7 +1,7 @@
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import ai, auth, health, lab, market, news, research, users
+from app.api.v1 import ai, auth, events, health, lab, market, news, research, users
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 
@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
     v1.include_router(users.router)
     v1.include_router(market.router)
     v1.include_router(news.router)
+    v1.include_router(events.router)
     v1.include_router(research.router)
     v1.include_router(lab.router)
     v1.include_router(ai.router)

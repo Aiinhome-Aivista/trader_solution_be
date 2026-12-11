@@ -23,19 +23,19 @@ from app.core.config import get_settings
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-_CATEGORY_QUERIES: dict[str, str] = {
-    "All News": "stock market finance",
-    "Global Markets": "global stock markets",
-    "Stocks": "equities stocks earnings",
-    "ETFs": "ETF exchange traded fund",
-    "Forex": "forex currency USD EUR INR",
-    "Commodities": "gold crude oil commodities futures",
-    "Crypto": "bitcoin ethereum cryptocurrency",
-    "Economy": "economy GDP inflation jobs",
-    "Central Banks": "Federal Reserve ECB RBI interest rates",
-    "Technology": "technology AI semiconductors software",
-    "Banking & Finance": "banking financial institutions credit",
-    "Geopolitics": "geopolitics trade tariffs sanctions",
+_CATEGORY_QUERIES: dict[str, tuple[str, str]] = {
+    "All News": ("markets", "^GSPC,^IXIC,AAPL,MSFT,NVDA,BTC-USD"),
+    "Global Markets": ("markets", "^GSPC,^FTSE,^NSEI,^N225"),
+    "Stocks": ("stocks", "AAPL,MSFT,NVDA,AMZN,RELIANCE.NS"),
+    "ETFs": ("ETF", "SPY,QQQ,IVV,GLD"),
+    "Forex": ("dollar", "EURUSD=X,USDINR=X,GBPUSD=X,USDJPY=X"),
+    "Commodities": ("gold", "GC=F,CL=F,SI=F,NG=F"),
+    "Crypto": ("bitcoin", "BTC-USD,ETH-USD,SOL-USD"),
+    "Economy": ("inflation", "^GSPC,TLT,^TNX"),
+    "Central Banks": ("Fed", "^TNX,TLT,EURUSD=X"),
+    "Technology": ("AI", "NVDA,AAPL,MSFT,GOOGL,META"),
+    "Banking & Finance": ("bank", "JPM,GS,BAC,V,HDFCBANK.NS"),
+    "Geopolitics": ("tariffs", "^GSPC,CL=F,GC=F"),
 }
 
 
@@ -257,7 +257,7 @@ class FmpNewsProvider(BaseNewsProvider):
                 "imageUrl": (x.get("image") or "").strip() or None,
                 "publisher": (x.get("publisher") or x.get("site") or self.name).strip(),
                 "category": "Stocks",
-                "relatedSymbols": [symbol.upper()],
+                "relatedSymbols": [s.strip().upper() for s in symbol.split(",") if s.strip()],
                 "publishedAt": self._parse_dt(x.get("publishedDate"), now),
                 "source": self.name,
                 "fetchedAt": now,
@@ -330,7 +330,7 @@ class YahooNewsProvider(BaseNewsProvider):
                 "imageUrl": None,
                 "publisher": self.name,
                 "category": "Stocks",
-                "relatedSymbols": [symbol.upper()],
+                "relatedSymbols": [s.strip().upper() for s in symbol.split(",") if s.strip()],
                 "publishedAt": ts,
                 "source": self.name,
                 "fetchedAt": now,
@@ -340,8 +340,26 @@ class YahooNewsProvider(BaseNewsProvider):
         return out
 
     def fetch_market_news(self, category: str = "All News", q: str = "", limit: int = 40) -> list[dict]:
-        query = q.strip() or _CATEGORY_QUERIES.get(category, "stock market finance")
-        return self._search_news(query, category, min(limit, 30))
+        if q.strip():
+            return self._search_news(q.strip(), category, min(limit, 30))
+        keyword, rss_syms = _CATEGORY_QUERIES.get(category, ("markets", "^GSPC,AAPL,MSFT"))
+        articles: list[dict] = []
+        seen: set[str] = set()
+        for loader in (
+            lambda: self._search_news(keyword, category, min(limit, 20)),
+            lambda: self._rss_news(rss_syms, min(limit, 20)),
+        ):
+            try:
+                for a in loader():
+                    if a["contentUrl"] not in seen:
+                        seen.add(a["contentUrl"])
+                        a["category"] = category if category != "All News" else "Global Markets"
+                        articles.append(a)
+            except NewsProviderError:
+                continue
+        if not articles:
+            articles = self._search_news(keyword, category, min(limit, 20))
+        return articles[:limit]
 
     def fetch_company_news(
         self, symbol: str, from_date: str | None = None, to_date: str | None = None, limit: int = 40
