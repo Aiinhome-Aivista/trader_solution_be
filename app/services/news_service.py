@@ -1,10 +1,7 @@
 """News service: caching, DB deduplication/persistence, filtering, sorting, pagination."""
-import json
-import threading
 import time
 from datetime import UTC, datetime
 
-import redis
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -13,57 +10,12 @@ from app.core.config import get_settings
 from app.models.news import FinancialNews
 from app.schemas.news import CompanyNewsResponse, NewsArticle, PaginatedNewsResponse
 from app.services import market_service as ms
+from app.services.events_cache import cache_get, cache_set
 from app.services.news_provider import FinancialNewsProvider
 
 provider = FinancialNewsProvider()
-
-_lock = threading.Lock()
-_mem_cache: dict[str, tuple[float, object]] = {}
-_redis_client: redis.Redis | None = None
-_redis_down_until = 0.0
-
-
-def _get_redis() -> redis.Redis | None:
-    global _redis_client, _redis_down_until
-    if time.monotonic() < _redis_down_until:
-        return None
-    if _redis_client is None:
-        _redis_client = redis.Redis.from_url(get_settings().redis_url, socket_connect_timeout=0.3, socket_timeout=0.3)
-    return _redis_client
-
-
-def _cache_get(key: str):
-    rc = _get_redis()
-    if rc is not None:
-        try:
-            raw = rc.get(key)
-            if raw:
-                return json.loads(raw)
-        except redis.RedisError:
-            global _redis_down_until
-            _redis_down_until = time.monotonic() + 30
-    now = time.time()
-    with _lock:
-        hit = _mem_cache.get(key)
-        if hit and now - hit[0] < 180:
-            return hit[1]
-    return None
-
-
-def _cache_set(key: str, val, ttl: int = 180) -> None:
-    if not val:
-        return
-    rc = _get_redis()
-    if rc is not None:
-        try:
-            rc.setex(key, ttl, json.dumps(val))
-        except redis.RedisError:
-            global _redis_down_until
-            _redis_down_until = time.monotonic() + 30
-    with _lock:
-        if len(_mem_cache) > 300:
-            _mem_cache.clear()
-        _mem_cache[key] = (time.time(), val)
+_cache_get = cache_get
+_cache_set = cache_set
 
 
 def _parse_date_start(raw: str | None) -> int | None:
@@ -125,6 +77,7 @@ def _filter_sort_paginate(
     *,
     q: str = "",
     symbol: str = "",
+    symbols: str = "",
     source: str = "",
     publisher: str = "",
     from_date: str | None = None,
@@ -138,6 +91,9 @@ def _filter_sort_paginate(
 
     needle = q.strip().lower()
     sym = symbol.strip().upper()
+    sym_set = {s.strip().upper() for s in symbols.split(",") if s.strip()}
+    if sym:
+        sym_set.add(sym)
     src = source.strip().lower()
     pub = publisher.strip().lower()
     from_ts = _parse_date_start(from_date)
@@ -147,7 +103,7 @@ def _filter_sort_paginate(
     for a in articles:
         if needle and needle not in a["headline"].lower() and needle not in (a.get("summary") or "").lower():
             continue
-        if sym and sym not in [s.upper() for s in (a.get("relatedSymbols") or [])]:
+        if sym_set and not (sym_set & {s.upper() for s in (a.get("relatedSymbols") or [])}):
             continue
         if src and a["source"].lower() != src:
             continue
@@ -182,6 +138,7 @@ def get_market_news(
     category: str = "All News",
     q: str = "",
     symbol: str = "",
+    symbols: str = "",
     source: str = "",
     publisher: str = "",
     from_date: str | None = None,
@@ -198,13 +155,14 @@ def get_market_news(
     else:
         articles, used_source = provider.fetch_market_news(category=category, q=q, limit=40)
         if articles:
-            _cache_set(cache_key, {"articles": articles, "source": used_source}, ttl=180)
+            _cache_set(cache_key, {"articles": articles, "source": used_source}, ttl=get_settings().ttl_market_news_seconds)
             persist_articles(db, articles)
 
     items, total, publishers, sources = _filter_sort_paginate(
         articles,
         q=q,
         symbol=symbol,
+        symbols=symbols,
         source=source,
         publisher=publisher,
         from_date=from_date,
@@ -246,7 +204,7 @@ def get_company_news(
     else:
         articles, used_source = provider.fetch_company_news(sym, from_date=from_date, to_date=to_date, limit=40)
         if articles:
-            _cache_set(cache_key, {"articles": articles, "source": used_source}, ttl=180)
+            _cache_set(cache_key, {"articles": articles, "source": used_source}, ttl=get_settings().ttl_company_news_seconds)
             persist_articles(db, articles)
 
     try:

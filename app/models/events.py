@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Index, String, Text
+from sqlalchemy import BigInteger, Date, Float, Index, String, Text
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -33,5 +33,110 @@ class EconomicEvent(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     original_timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
     event_date: Mapped[datetime] = mapped_column(DT, nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
+
+
+class EarningsEvent(Base):
+    __tablename__ = "earnings_events"
+    __table_args__ = (
+        Index("uq_earnings_events_source_sym_date", "source", "symbol", "report_date", unique=True),
+        Index("ix_earnings_events_date", "report_date"),
+        Index("ix_earnings_events_symbol_date", "symbol", "report_date"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    instrument_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    company_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    exchange: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sector: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    report_date: Mapped[date] = mapped_column(Date, nullable=False)
+    report_time: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    estimated_eps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reported_eps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    estimated_revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reported_revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
+
+
+class DividendEvent(Base):
+    __tablename__ = "dividend_events"
+    __table_args__ = (
+        Index("uq_dividend_events_source_sym_ex", "source", "symbol", "ex_dividend_date", unique=True),
+        Index("ix_dividend_events_ex_date", "ex_dividend_date"),
+        Index("ix_dividend_events_symbol_ex_date", "symbol", "ex_dividend_date"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    instrument_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    company_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    exchange: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sector: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    dividend_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    dividend_yield: Mapped[float | None] = mapped_column(Float, nullable=True)
+    trailing_yield: Mapped[float | None] = mapped_column(Float, nullable=True)
+    forward_yield: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ex_dividend_date: Mapped[date] = mapped_column(Date, nullable=False)
+    record_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    payment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    declaration_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    frequency: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
+
+
+class IpoEvent(Base):
+    __tablename__ = "ipo_events"
+    __table_args__ = (
+        Index("uq_ipo_events_source_company_date", "source", "company_name", "expected_date", unique=True),
+        Index("ix_ipo_events_expected_date", "expected_date"),
+        Index("ix_ipo_events_status_date", "status", "expected_date"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    company_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    symbol: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    exchange: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    industry: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expected_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    price_range: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    final_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    shares_offered: Mapped[float | None] = mapped_column(Float, nullable=True)
+    deal_size: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
+
+
+class CorporateAction(Base):
+    __tablename__ = "corporate_actions"
+    __table_args__ = (
+        Index("uq_corp_actions_source_sym_type_date", "source", "symbol", "action_type", "effective_date", unique=True),
+        Index("ix_corp_actions_effective_date", "effective_date"),
+        Index("ix_corp_actions_symbol_date", "symbol", "effective_date"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    instrument_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    company_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    action_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    announcement_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source: Mapped[str] = mapped_column(String(64), nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)

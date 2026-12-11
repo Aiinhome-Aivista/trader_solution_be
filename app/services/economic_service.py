@@ -1,11 +1,8 @@
 """Economic calendar service: caching, DB deduplication, timezone conversion, filtering, pagination."""
-import json
-import threading
 import time
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import redis
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -14,56 +11,11 @@ from app.core.config import get_settings
 from app.models.events import EconomicEvent
 from app.schemas.events import EconomicEventItem, PaginatedEconomicEventsResponse
 from app.services.economic_provider import EconomicCalendarProvider
+from app.services.events_cache import cache_get, cache_set
 
 provider = EconomicCalendarProvider()
-
-_lock = threading.Lock()
-_mem_cache: dict[str, tuple[float, object]] = {}
-_redis_client: redis.Redis | None = None
-_redis_down_until = 0.0
-
-
-def _get_redis() -> redis.Redis | None:
-    global _redis_client, _redis_down_until
-    if time.monotonic() < _redis_down_until:
-        return None
-    if _redis_client is None:
-        _redis_client = redis.Redis.from_url(get_settings().redis_url, socket_connect_timeout=0.3, socket_timeout=0.3)
-    return _redis_client
-
-
-def _cache_get(key: str):
-    rc = _get_redis()
-    if rc is not None:
-        try:
-            raw = rc.get(key)
-            if raw:
-                return json.loads(raw)
-        except redis.RedisError:
-            global _redis_down_until
-            _redis_down_until = time.monotonic() + 30
-    now = time.time()
-    with _lock:
-        hit = _mem_cache.get(key)
-        if hit and now - hit[0] < 300:
-            return hit[1]
-    return None
-
-
-def _cache_set(key: str, val, ttl: int = 300) -> None:
-    if not val:
-        return
-    rc = _get_redis()
-    if rc is not None:
-        try:
-            rc.setex(key, ttl, json.dumps(val))
-        except redis.RedisError:
-            global _redis_down_until
-            _redis_down_until = time.monotonic() + 30
-    with _lock:
-        if len(_mem_cache) > 200:
-            _mem_cache.clear()
-        _mem_cache[key] = (time.time(), val)
+_cache_get = cache_get
+_cache_set = cache_set
 
 
 def resolve_tz(tz_name: str | None) -> tuple[ZoneInfo, str]:
@@ -120,6 +72,7 @@ def persist_events(db: Session | None, events: list[dict]) -> int:
 def get_economic_events(
     db: Session | None = None,
     *,
+    q: str = "",
     country: str = "",
     region: str = "",
     category: str = "",
@@ -150,7 +103,11 @@ def get_economic_events(
     else:
         raw_events, used_source, configured = provider.fetch_events(fetch_from, fetch_to)
         if raw_events:
-            _cache_set(cache_key, {"events": raw_events, "source": used_source, "configured": configured}, ttl=300)
+            _cache_set(
+                cache_key,
+                {"events": raw_events, "source": used_source, "configured": configured},
+                ttl=get_settings().ttl_economic_calendar_seconds,
+            )
             persist_events(db, raw_events)
 
     tz_obj, tz_label = resolve_tz(tz)
@@ -188,9 +145,12 @@ def get_economic_events(
     categories = sorted({e.category for e in converted if e.category})
     impacts = [lvl for lvl in ("High", "Medium", "Low") if any(e.impact == lvl for e in converted)]
 
+    needle = q.strip().lower()
     filtered: list[EconomicEventItem] = []
     for e in converted:
         if e.eventDate < f_date or e.eventDate > t_date:
+            continue
+        if needle and needle not in e.eventName.lower() and needle not in e.country.lower() and needle not in e.category.lower():
             continue
         if country and e.country.lower() != country.lower():
             continue

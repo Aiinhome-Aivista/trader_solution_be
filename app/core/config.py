@@ -36,6 +36,15 @@ class Settings(BaseSettings):
     fmp_api_key: SecretStr | None = None
     news_timeout_seconds: float = 10.0
 
+    # Per-module News & Events cache TTLs (seconds)
+    ttl_market_news_seconds: int = 180
+    ttl_company_news_seconds: int = 180
+    ttl_economic_calendar_seconds: int = 300
+    ttl_earnings_seconds: int = 600
+    ttl_dividends_seconds: int = 900
+    ttl_ipos_seconds: int = 900
+    ttl_corporate_actions_seconds: int = 900
+
     access_token_minutes: int = 15
     refresh_token_days: int = 14
 
