@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     ttl_dividends_seconds: int = 900
     ttl_ipos_seconds: int = 900
     ttl_corporate_actions_seconds: int = 900
+    ttl_fundamentals_seconds: int = 3600
 
     access_token_minutes: int = 15
     refresh_token_days: int = 14
