@@ -16,13 +16,14 @@ from app.schemas.fundamentals import (
     FinancialRatiosResponse,
     FinancialStatementResponse,
     FinancialSummaryResponse,
+    FxRateResponse,
     IncomeStatementPeriod,
     PeriodType,
     StatementType,
 )
 from app.services import market_service as ms
 from app.services.events_cache import cache_get, cache_set
-from app.services.fundamentals_provider import FundamentalsProvider
+from app.services.fundamentals_provider import FundamentalsProvider, FundamentalsProviderError
 
 provider = FundamentalsProvider()
 
@@ -432,3 +433,59 @@ def get_summary(
         source=prof.source,
         fetchedAt=inc.fetchedAt,
     )
+
+
+def _fx_price(quotes: dict[str, dict], pair: str) -> float | None:
+    q = quotes.get(pair) or {}
+    p = q.get("price")
+    return float(p) if isinstance(p, (int, float)) and p > 0 else None
+
+
+def get_fx_rate(from_currency: str, to_currency: str) -> FxRateResponse:
+    src = from_currency.strip().upper()
+    dst = to_currency.strip().upper()
+    if len(src) != 3 or len(dst) != 3 or not src.isalpha() or not dst.isalpha():
+        raise FundamentalsProviderError("Invalid currency code")
+    if src == dst:
+        return FxRateResponse(fromCurrency=src, toCurrency=dst, rate=1.0, source="Identity", fetchedAt=int(time.time()))
+
+    ck = f"fundamentals:fx:{src}:{dst}"
+    cached = cache_get(ck)
+    if cached:
+        return FxRateResponse.model_validate(cached)
+
+    rate: float | None = None
+    quotes = ms.provider.get_batch_quotes([f"{src}{dst}=X", f"{dst}{src}=X"])
+    direct = _fx_price(quotes, f"{src}{dst}=X")
+    if direct is not None:
+        rate = direct
+    else:
+        inv = _fx_price(quotes, f"{dst}{src}=X")
+        if inv is not None:
+            rate = 1.0 / inv
+
+    if rate is None and src != "USD" and dst != "USD":
+        cross_q = ms.provider.get_batch_quotes([f"{src}USD=X", f"USD{src}=X", f"USD{dst}=X", f"{dst}USD=X"])
+        to_usd = _fx_price(cross_q, f"{src}USD=X")
+        if to_usd is None:
+            usd_src = _fx_price(cross_q, f"USD{src}=X")
+            to_usd = (1.0 / usd_src) if usd_src else None
+        from_usd = _fx_price(cross_q, f"USD{dst}=X")
+        if from_usd is None:
+            dst_usd = _fx_price(cross_q, f"{dst}USD=X")
+            from_usd = (1.0 / dst_usd) if dst_usd else None
+        if to_usd is not None and from_usd is not None:
+            rate = to_usd * from_usd
+
+    if rate is None:
+        raise FundamentalsProviderError(f"FX rate unavailable for {src}/{dst}")
+
+    res = FxRateResponse(
+        fromCurrency=src,
+        toCurrency=dst,
+        rate=round(rate, 8),
+        source="Yahoo Finance",
+        fetchedAt=int(time.time()),
+    )
+    cache_set(ck, res.model_dump(), 900)
+    return res

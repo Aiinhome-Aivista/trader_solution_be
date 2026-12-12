@@ -26,6 +26,7 @@ class NewsArticle(BaseModel):
     summary: str | None = None
     contentUrl: str
     imageUrl: str | None = None
+    videoUrl: str | None = None
     publisher: str
     category: str
     relatedSymbols: list[str] = []

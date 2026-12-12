@@ -290,12 +290,14 @@ class YahooNewsProvider(BaseNewsProvider):
             link = x.get("link")
             if not title or not link:
                 continue
+            vid_url = x.get("videoUrl") or (link if str(x.get("type") or "").upper() == "VIDEO" else None)
             out.append({
                 "providerArticleId": _article_id(self.name, x.get("uuid"), link),
                 "headline": title.strip(),
                 "summary": None,
                 "contentUrl": link,
                 "imageUrl": self._thumb(x),
+                "videoUrl": vid_url,
                 "publisher": (x.get("publisher") or self.name).strip(),
                 "category": category if category != "All News" else "Global Markets",
                 "relatedSymbols": [s.upper() for s in (x.get("relatedTickers") or []) if s],
@@ -322,12 +324,26 @@ class YahooNewsProvider(BaseNewsProvider):
                 ts = int(parsedate_to_datetime(it.findtext("pubDate", "")).timestamp())
             except Exception:
                 ts = now
+            img_url = None
+            vid_url = None
+            for child in it:
+                tag = child.tag.lower()
+                if tag.endswith("content") or tag.endswith("thumbnail") or tag == "enclosure":
+                    m_url = (child.attrib.get("url") or "").strip()
+                    m_type = (child.attrib.get("type") or child.attrib.get("medium") or "").lower()
+                    if not m_url:
+                        continue
+                    if "video" in m_type or m_url.lower().endswith((".mp4", ".webm", ".ogg", ".m3u8")):
+                        vid_url = vid_url or m_url
+                    elif not img_url:
+                        img_url = m_url
             out.append({
                 "providerArticleId": _article_id(self.name, guid, link),
                 "headline": title,
                 "summary": desc,
                 "contentUrl": link,
-                "imageUrl": None,
+                "imageUrl": img_url,
+                "videoUrl": vid_url,
                 "publisher": self.name,
                 "category": "Stocks",
                 "relatedSymbols": [s.strip().upper() for s in symbol.split(",") if s.strip()],

@@ -10,6 +10,7 @@ from app.schemas.fundamentals import (
     FinancialRatiosResponse,
     FinancialStatementResponse,
     FinancialSummaryResponse,
+    FxRateResponse,
     PeriodType,
     StatementType,
 )
@@ -26,6 +27,17 @@ def _clean_sym(symbol: str) -> str:
     if not _SYM.match(sym):
         raise HTTPException(422, "Invalid symbol")
     return sym
+
+
+@router.get("/fx-rate", response_model=FxRateResponse)
+def fx_rate(
+    from_currency: str = Query(..., min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$"),
+    to_currency: str = Query(..., min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$"),
+):
+    try:
+        return fs.get_fx_rate(from_currency, to_currency)
+    except FundamentalsProviderError as e:
+        raise HTTPException(502, str(e)) from None
 
 
 @router.get("/{symbol}/profile", response_model=CompanyProfileResponse)

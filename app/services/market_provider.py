@@ -6,6 +6,7 @@ so the UI never misrepresents delayed or unavailable data.
 """
 import http.cookiejar
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -286,17 +287,37 @@ class YahooFinanceProvider:
         def load():
             url = f"{_NEWS}?s={urllib.parse.quote(','.join(symbols))}&region=US&lang=en-US"
             root = ET.fromstring(self._get(url))
+            rel = [s.strip().upper() for s in symbols if s.strip()]
             items = []
             for it in root.iter("item"):
                 try:
                     ts = int(parsedate_to_datetime(it.findtext("pubDate", "")).timestamp())
                 except Exception:
                     ts = 0
+                raw_desc = (it.findtext("description") or "").strip()
+                desc = re.sub(r"<[^>]+>", " ", raw_desc).strip() or None
+                img_url = None
+                vid_url = None
+                for child in it:
+                    tag = child.tag.lower()
+                    if tag.endswith("content") or tag.endswith("thumbnail") or tag == "enclosure":
+                        m_url = (child.attrib.get("url") or "").strip()
+                        m_type = (child.attrib.get("type") or child.attrib.get("medium") or "").lower()
+                        if not m_url:
+                            continue
+                        if "video" in m_type or m_url.lower().endswith((".mp4", ".webm", ".ogg", ".m3u8")):
+                            vid_url = vid_url or m_url
+                        elif not img_url:
+                            img_url = m_url
                 items.append({
                     "title": it.findtext("title", ""),
                     "url": it.findtext("link", ""),
                     "source": "Yahoo Finance",
                     "publishedAt": ts,
+                    "summary": desc,
+                    "imageUrl": img_url,
+                    "videoUrl": vid_url,
+                    "relatedSymbols": rel,
                 })
             items.sort(key=lambda x: x["publishedAt"], reverse=True)
             return items[:limit]

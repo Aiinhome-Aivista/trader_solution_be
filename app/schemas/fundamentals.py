@@ -223,3 +223,11 @@ class FinancialSummaryResponse(BaseModel):
     ratios: list[FinancialRatioPeriod]
     source: str
     fetchedAt: int
+
+
+class FxRateResponse(BaseModel):
+    fromCurrency: str
+    toCurrency: str
+    rate: float
+    source: str
+    fetchedAt: int

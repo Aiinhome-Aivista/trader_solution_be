@@ -288,7 +288,36 @@ class FinnhubFundamentalsProvider(BaseFundamentalsProvider):
 class YahooFundamentalsProvider(BaseFundamentalsProvider):
     name = "Yahoo Finance"
     _SUMMARY = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/"
+    _TIMESERIES = "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
     _QUOTE = "https://query2.finance.yahoo.com/v7/finance/quote"
+
+    _INCOME_FIELDS = [
+        "TotalRevenue", "OperatingRevenue", "CostOfRevenue", "GrossProfit",
+        "ResearchAndDevelopment", "SellingGeneralAndAdministration", "OtherOperatingExpenses",
+        "OperatingExpense", "OperatingIncome", "EBITDA", "ReconciledDepreciation", "EBIT",
+        "InterestExpense", "PretaxIncome", "TaxProvision", "NetIncome",
+        "NetIncomeCommonStockholders", "BasicEPS", "DilutedEPS",
+        "BasicAverageShares", "DilutedAverageShares", "OrdinarySharesNumber", "ShareIssued",
+    ]
+    _BALANCE_FIELDS = [
+        "CashAndCashEquivalents", "OtherShortTermInvestments", "AccountsReceivable", "Inventory",
+        "OtherCurrentAssets", "CurrentAssets", "NetPPE", "Goodwill", "OtherIntangibleAssets",
+        "InvestmentsAndAdvances", "OtherNonCurrentAssets", "TotalNonCurrentAssets", "TotalAssets",
+        "AccountsPayable", "CurrentDebt", "OtherCurrentLiabilities", "CurrentLiabilities",
+        "LongTermDebt", "NonCurrentDeferredTaxesLiabilities", "OtherNonCurrentLiabilities",
+        "TotalNonCurrentLiabilitiesNetMinorityInterest", "TotalLiabilitiesNetMinorityInterest",
+        "CommonStock", "RetainedEarnings", "AdditionalPaidInCapital", "TreasuryStock",
+        "StockholdersEquity", "TotalDebt",
+    ]
+    _CASHFLOW_FIELDS = [
+        "NetIncomeFromContinuingOperations", "DepreciationAndAmortization", "StockBasedCompensation",
+        "DeferredTax", "ChangeInWorkingCapital", "OtherOperatingCashItems", "OperatingCashFlow",
+        "CapitalExpenditure", "NetBusinessPurchaseAndSale", "PurchaseOfInvestment",
+        "SaleOfInvestment", "OtherInvestingCashItems", "InvestingCashFlow",
+        "IssuanceOfDebt", "RepaymentOfDebt", "IssuanceOfCapitalStock", "RepurchaseOfCapitalStock",
+        "CashDividendsPaid", "OtherFinancingCashItems", "FinancingCashFlow",
+        "BeginningCashPosition", "ChangesInCash", "EndCashPosition", "FreeCashFlow",
+    ]
 
     def is_configured(self) -> bool:
         return True
@@ -339,143 +368,180 @@ class YahooFundamentalsProvider(BaseFundamentalsProvider):
 
     def fetch_statement(self, symbol: str, statement_type: str, period_type: str, limit: int = 8) -> list[dict]:
         sym = symbol.strip().upper()
-        mod_map = {
-            ("income", "annual"): ("incomeStatementHistory", "incomeStatementHistory"),
-            ("income", "quarterly"): ("incomeStatementHistoryQuarterly", "incomeStatementHistory"),
-            ("balance", "annual"): ("balanceSheetHistory", "balanceSheetStatements"),
-            ("balance", "quarterly"): ("balanceSheetHistoryQuarterly", "balanceSheetStatements"),
-            ("cashflow", "annual"): ("cashflowStatementHistory", "cashflowStatements"),
-            ("cashflow", "quarterly"): ("cashflowStatementHistoryQuarterly", "cashflowStatements"),
-        }
-        mod_name, list_key = mod_map[(statement_type, period_type)]
-        res, q_meta = self._quote_summary(sym, [mod_name, "financialData", "defaultKeyStatistics"])
-        rows = ((res.get(mod_name) or {}).get(list_key)) or []
-        fin = res.get("financialData") or {}
-        stats = res.get("defaultKeyStatistics") or {}
-        currency = q_meta.get("currency") or fin.get("financialCurrency")
-        shares_out = _num(stats.get("sharesOutstanding")) or _num(q_meta.get("sharesOutstanding"))
+        prefix = "quarterly" if period_type == "quarterly" else "annual"
+        fields = (
+            self._INCOME_FIELDS
+            if statement_type == "income"
+            else self._BALANCE_FIELDS
+            if statement_type == "balance"
+            else self._CASHFLOW_FIELDS
+        )
+        types = ",".join(f"{prefix}{f}" for f in fields)
         now = int(time.time())
-        out: list[dict] = []
+        period1 = now - (10 * 365 * 86400 if period_type == "annual" else 4 * 365 * 86400)
+        url = f"{self._TIMESERIES}{urllib.parse.quote(sym)}?type={types}&period1={period1}&period2={now + 86400}"
+        data = _http_get_json(url, timeout=get_settings().news_timeout_seconds)
+        results = (data.get("timeseries") or {}).get("result") or []
 
-        for idx, x in enumerate(rows[:limit]):
-            end_d = _date_from_raw(x.get("endDate"))
-            if not end_d:
+        by_date: dict[str, dict] = {}
+        for series in results:
+            meta_types = (series.get("meta") or {}).get("type") or []
+            if not meta_types:
                 continue
+            full_key = meta_types[0]
+            short_key = full_key[len(prefix) :] if full_key.startswith(prefix) else full_key
+            for pt in series.get(full_key) or []:
+                as_of = pt.get("asOfDate")
+                if not as_of:
+                    continue
+                bucket = by_date.setdefault(as_of, {"currency": pt.get("currencyCode")})
+                bucket[short_key] = _num(pt.get("reportedValue"))
+                if not bucket.get("currency") and pt.get("currencyCode"):
+                    bucket["currency"] = pt.get("currencyCode")
+
+        dates = [
+            d
+            for d in sorted(by_date.keys(), reverse=True)
+            if any(isinstance(v, (int, float)) for k, v in by_date[d].items() if k != "currency")
+        ][:limit]
+
+        ttm_eps: float | None = None
+        q_eps_by_date: dict[str, float] = {}
+        if statement_type == "income" and dates and any(by_date[d].get("DilutedEPS") is None for d in dates):
+            try:
+                qs_res, q_meta = self._quote_summary(sym, ["earningsHistory"])
+                ttm_eps = _num(q_meta.get("epsTrailingTwelveMonths"))
+                for h in (qs_res.get("earningsHistory") or {}).get("history") or []:
+                    q_dt = (h.get("quarter") or {}).get("fmt")
+                    q_val = _num(h.get("epsActual"))
+                    if q_dt and q_val is not None:
+                        q_eps_by_date[q_dt] = q_val
+            except Exception:
+                pass
+
+        out: list[dict] = []
+        for idx, end_d in enumerate(dates):
+            x = by_date[end_d]
             fy = int(end_d[:4])
             fp = "FY" if period_type == "annual" else f"Q{((int(end_d[5:7]) - 1) // 3) + 1}"
             common = {
                 "periodEndDate": end_d,
                 "fiscalYear": fy,
                 "fiscalPeriod": fp,
-                "currency": currency,
+                "currency": x.get("currency"),
                 "reportedAt": end_d,
                 "source": self.name,
                 "fetchedAt": now,
             }
             if statement_type == "income":
-                rev = _num(x.get("totalRevenue"))
-                op_inc = _num(x.get("operatingIncome"))
-                ni = _num(x.get("netIncome"))
-                ni_common = _num(x.get("netIncomeApplicableToCommonShares")) or ni
-                eps_basic = round(ni_common / shares_out, 4) if (idx == 0 and ni_common is not None and shares_out) else None
-                eps_dil = _num(stats.get("trailingEps")) if (idx == 0 and period_type == "annual") else eps_basic
+                gp = x.get("GrossProfit")
+                cogs = x.get("CostOfRevenue")
+                rev = x.get("TotalRevenue") or x.get("OperatingRevenue")
+                if rev is None and gp is not None and cogs is not None:
+                    rev = gp + cogs
+                op_inc = x.get("OperatingIncome")
+                ni = x.get("NetIncome")
+                ni_common = x.get("NetIncomeCommonStockholders") or ni
+                b_shares = x.get("BasicAverageShares") or x.get("OrdinarySharesNumber") or x.get("ShareIssued")
+                d_shares = x.get("DilutedAverageShares") or b_shares
+                b_eps = x.get("BasicEPS") or (round(ni_common / b_shares, 2) if (ni_common is not None and b_shares) else None)
+                d_eps = x.get("DilutedEPS")
+                if d_eps is None and period_type == "quarterly":
+                    d_eps = q_eps_by_date.get(end_d)
+                if d_eps is None and period_type == "annual" and idx == 0 and ttm_eps is not None:
+                    d_eps = round(ttm_eps, 2)
+                if d_eps is None and ni_common is not None and d_shares:
+                    d_eps = round(ni_common / d_shares, 2)
                 out.append({
                     **common,
                     "totalRevenue": rev,
-                    "operatingRevenue": rev,
-                    "costOfRevenue": _num(x.get("costOfRevenue")),
-                    "grossProfit": _num(x.get("grossProfit")),
-                    "researchAndDevelopment": _num(x.get("researchDevelopment")),
-                    "sellingGeneralAndAdmin": _num(x.get("sellingGeneralAdministrative")),
-                    "otherOperatingExpenses": _num(x.get("otherOperatingExpenses")),
-                    "totalOperatingExpenses": _num(x.get("totalOperatingExpenses")),
+                    "operatingRevenue": x.get("OperatingRevenue") or rev,
+                    "costOfRevenue": cogs,
+                    "grossProfit": gp,
+                    "researchAndDevelopment": x.get("ResearchAndDevelopment"),
+                    "sellingGeneralAndAdmin": x.get("SellingGeneralAndAdministration"),
+                    "otherOperatingExpenses": x.get("OtherOperatingExpenses"),
+                    "totalOperatingExpenses": x.get("OperatingExpense"),
                     "operatingIncome": op_inc,
-                    "ebitda": _num(fin.get("ebitda")) if (idx == 0 and period_type == "annual") else None,
-                    "depreciationAndAmortization": None,
-                    "ebit": _num(x.get("ebit")) or op_inc,
-                    "interestExpense": _num(x.get("interestExpense")),
-                    "incomeBeforeTax": _num(x.get("incomeBeforeTax")),
-                    "incomeTaxExpense": _num(x.get("incomeTaxExpense")),
+                    "ebitda": x.get("EBITDA"),
+                    "depreciationAndAmortization": x.get("ReconciledDepreciation"),
+                    "ebit": x.get("EBIT") or op_inc,
+                    "interestExpense": x.get("InterestExpense"),
+                    "incomeBeforeTax": x.get("PretaxIncome"),
+                    "incomeTaxExpense": x.get("TaxProvision"),
                     "netIncome": ni,
                     "netIncomeCommon": ni_common,
-                    "basicEps": eps_basic,
-                    "dilutedEps": eps_dil,
-                    "basicShares": shares_out if idx == 0 else None,
-                    "dilutedShares": shares_out if idx == 0 else None,
+                    "basicEps": b_eps,
+                    "dilutedEps": d_eps,
+                    "basicShares": b_shares,
+                    "dilutedShares": d_shares,
                 })
             elif statement_type == "balance":
-                ca = _num(x.get("totalCurrentAssets"))
-                ta = _num(x.get("totalAssets"))
-                non_ca = (ta - ca) if (ta is not None and ca is not None) else None
-                cl = _num(x.get("totalCurrentLiabilities"))
-                tl = _num(x.get("totalLiab"))
-                non_cl = (tl - cl) if (tl is not None and cl is not None) else None
-                st_debt = _num(x.get("shortLongTermDebt"))
-                lt_debt = _num(x.get("longTermDebt"))
-                tot_debt = (st_debt or 0.0) + (lt_debt or 0.0) if (st_debt is not None or lt_debt is not None) else None
                 out.append({
                     **common,
-                    "cashAndEquivalents": _num(x.get("cash")),
-                    "shortTermInvestments": _num(x.get("shortTermInvestments")),
-                    "accountsReceivable": _num(x.get("netReceivables")),
-                    "inventory": _num(x.get("inventory")),
-                    "otherCurrentAssets": _num(x.get("otherCurrentAssets")),
-                    "totalCurrentAssets": ca,
-                    "propertyPlantEquipment": _num(x.get("propertyPlantEquipment")),
-                    "goodwill": _num(x.get("goodWill")),
-                    "intangibleAssets": _num(x.get("intangibleAssets")),
-                    "longTermInvestments": _num(x.get("longTermInvestments")),
-                    "otherNonCurrentAssets": _num(x.get("otherAssets")),
-                    "totalNonCurrentAssets": non_ca,
-                    "totalAssets": ta,
-                    "accountsPayable": _num(x.get("accountsPayable")),
-                    "shortTermDebt": st_debt,
-                    "currentPortionLongTermDebt": st_debt,
-                    "otherCurrentLiabilities": _num(x.get("otherCurrentLiab")),
-                    "totalCurrentLiabilities": cl,
-                    "longTermDebt": lt_debt,
-                    "deferredTaxLiabilities": _num(x.get("deferredLongTermLiab")),
-                    "otherNonCurrentLiabilities": _num(x.get("otherLiab")),
-                    "totalNonCurrentLiabilities": non_cl,
-                    "totalLiabilities": tl,
-                    "commonStock": _num(x.get("commonStock")),
-                    "retainedEarnings": _num(x.get("retainedEarnings")),
-                    "additionalPaidInCapital": _num(x.get("capitalSurplus")),
-                    "treasuryStock": _num(x.get("treasuryStock")),
-                    "otherEquity": _num(x.get("otherStockholderEquity")),
-                    "totalEquity": _num(x.get("totalStockholderEquity")),
-                    "totalDebt": tot_debt,
+                    "cashAndEquivalents": x.get("CashAndCashEquivalents"),
+                    "shortTermInvestments": x.get("OtherShortTermInvestments"),
+                    "accountsReceivable": x.get("AccountsReceivable"),
+                    "inventory": x.get("Inventory"),
+                    "otherCurrentAssets": x.get("OtherCurrentAssets"),
+                    "totalCurrentAssets": x.get("CurrentAssets"),
+                    "propertyPlantEquipment": x.get("NetPPE"),
+                    "goodwill": x.get("Goodwill"),
+                    "intangibleAssets": x.get("OtherIntangibleAssets"),
+                    "longTermInvestments": x.get("InvestmentsAndAdvances"),
+                    "otherNonCurrentAssets": x.get("OtherNonCurrentAssets"),
+                    "totalNonCurrentAssets": x.get("TotalNonCurrentAssets"),
+                    "totalAssets": x.get("TotalAssets"),
+                    "accountsPayable": x.get("AccountsPayable"),
+                    "shortTermDebt": x.get("CurrentDebt"),
+                    "currentPortionLongTermDebt": x.get("CurrentDebt"),
+                    "otherCurrentLiabilities": x.get("OtherCurrentLiabilities"),
+                    "totalCurrentLiabilities": x.get("CurrentLiabilities"),
+                    "longTermDebt": x.get("LongTermDebt"),
+                    "deferredTaxLiabilities": x.get("NonCurrentDeferredTaxesLiabilities"),
+                    "otherNonCurrentLiabilities": x.get("OtherNonCurrentLiabilities"),
+                    "totalNonCurrentLiabilities": x.get("TotalNonCurrentLiabilitiesNetMinorityInterest"),
+                    "totalLiabilities": x.get("TotalLiabilitiesNetMinorityInterest"),
+                    "commonStock": x.get("CommonStock"),
+                    "retainedEarnings": x.get("RetainedEarnings"),
+                    "additionalPaidInCapital": x.get("AdditionalPaidInCapital"),
+                    "treasuryStock": x.get("TreasuryStock"),
+                    "otherEquity": None,
+                    "totalEquity": x.get("StockholdersEquity"),
+                    "totalDebt": x.get("TotalDebt"),
                 })
             else:
-                ocf = _num(x.get("totalCashFromOperatingActivities"))
-                capex = _num(x.get("capitalExpenditures"))
+                ocf = x.get("OperatingCashFlow")
+                capex = x.get("CapitalExpenditure")
                 capex_abs = abs(capex) if capex is not None else None
-                fcf = (ocf - capex_abs) if (ocf is not None and capex_abs is not None) else None
+                fcf = x.get("FreeCashFlow")
+                if fcf is None and ocf is not None and capex_abs is not None:
+                    fcf = ocf - capex_abs
                 out.append({
                     **common,
-                    "netIncome": _num(x.get("netIncome")),
-                    "depreciationAndAmortization": _num(x.get("depreciation")),
-                    "stockBasedCompensation": None,
-                    "deferredTaxes": None,
-                    "changesInWorkingCapital": _num(x.get("changeToOperatingActivities")),
-                    "otherOperatingActivities": _num(x.get("otherCashflowsFromOperatingActivities")),
+                    "netIncome": x.get("NetIncomeFromContinuingOperations"),
+                    "depreciationAndAmortization": x.get("DepreciationAndAmortization"),
+                    "stockBasedCompensation": x.get("StockBasedCompensation"),
+                    "deferredTaxes": x.get("DeferredTax"),
+                    "changesInWorkingCapital": x.get("ChangeInWorkingCapital"),
+                    "otherOperatingActivities": x.get("OtherOperatingCashItems"),
                     "operatingCashFlow": ocf,
                     "capitalExpenditures": capex,
-                    "acquisitions": None,
-                    "investmentsPurchased": _num(x.get("investments")),
-                    "investmentsSold": None,
-                    "otherInvestingActivities": _num(x.get("otherCashflowsFromInvestingActivities")),
-                    "investingCashFlow": _num(x.get("totalCashflowsFromInvestingActivities")),
-                    "debtIssued": _num(x.get("netBorrowings")),
-                    "debtRepaid": None,
-                    "stockIssued": _num(x.get("issuanceOfStock")),
-                    "stockRepurchased": _num(x.get("repurchaseOfStock")),
-                    "dividendsPaid": _num(x.get("dividendsPaid")),
-                    "otherFinancingActivities": _num(x.get("otherCashflowsFromFinancingActivities")),
-                    "financingCashFlow": _num(x.get("totalCashFromFinancingActivities")),
-                    "beginningCash": None,
-                    "netChangeInCash": _num(x.get("changeInCash")),
-                    "endingCash": None,
+                    "acquisitions": x.get("NetBusinessPurchaseAndSale"),
+                    "investmentsPurchased": x.get("PurchaseOfInvestment"),
+                    "investmentsSold": x.get("SaleOfInvestment"),
+                    "otherInvestingActivities": x.get("OtherInvestingCashItems"),
+                    "investingCashFlow": x.get("InvestingCashFlow"),
+                    "debtIssued": x.get("IssuanceOfDebt"),
+                    "debtRepaid": x.get("RepaymentOfDebt"),
+                    "stockIssued": x.get("IssuanceOfCapitalStock"),
+                    "stockRepurchased": x.get("RepurchaseOfCapitalStock"),
+                    "dividendsPaid": x.get("CashDividendsPaid"),
+                    "otherFinancingActivities": x.get("OtherFinancingCashItems"),
+                    "financingCashFlow": x.get("FinancingCashFlow"),
+                    "beginningCash": x.get("BeginningCashPosition"),
+                    "netChangeInCash": x.get("ChangesInCash"),
+                    "endingCash": x.get("EndCashPosition"),
                     "freeCashFlow": fcf,
                 })
         return out
