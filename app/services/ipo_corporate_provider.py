@@ -11,6 +11,10 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 
 from app.core.config import get_settings
+from app.providers.events.base import ProviderFetchError
+from app.providers.events.ipo._common import norm_name
+from app.providers.events.ipo.ipos_markets import IposMarketsIpo
+from app.providers.events.ipo.xflot import XflotIpo
 from app.services.market_catalog import ALL_REFS
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -21,8 +25,7 @@ _SPLIT_WATCH_SYMBOLS = [
 ]
 
 
-class EventProviderError(Exception):
-    pass
+EventProviderError = ProviderFetchError  # one error type across keyed and keyless adapters
 
 
 def _to_float(val) -> float | None:
@@ -182,22 +185,54 @@ class FmpIpoProvider(BaseIpoProvider):
         return out
 
 
+_PRIORITY = {"IPOs.markets": 0, "Xflot": 1}  # earlier = preferred for facts (official-source dataset first)
+
+
+def ipo_dedupe_key(r: dict) -> str:
+    """Deterministic cross-provider identity: normalised company name + country + anchor date (open, else listing/expected)."""
+    return f"ipo|{(r.get('country') or '').lower()}|{norm_name(r['companyName'])}|{r.get('openDate') or r.get('expectedDate') or ''}"
+
+
+def merge_ipo_rows(rows: list[dict]) -> list[dict]:
+    """Collapse the same IPO reported by several providers into one row, keeping each original row under ``_parts``.
+
+    Facts come from the highest-priority provider; gaps are filled from the others. GMP is only ever taken from a
+    provider that supplied it and keeps its ``unofficial`` classification. Nothing is invented."""
+    groups: dict[str, list[dict]] = {}
+    by_symbol: dict[str, str] = {}
+    for r in rows:
+        key = ipo_dedupe_key(r)
+        sym_key = f"{(r.get('symbol') or '').upper()}|{r.get('openDate') or r.get('expectedDate') or ''}" if r.get("symbol") else None
+        if key not in groups and sym_key and sym_key in by_symbol:
+            key = by_symbol[sym_key]
+        groups.setdefault(key, []).append(r)
+        if sym_key:
+            by_symbol.setdefault(sym_key, key)
+    merged: list[dict] = []
+    for key, parts in groups.items():
+        parts.sort(key=lambda x: _PRIORITY.get(x["source"], 9))
+        base = dict(parts[0])
+        for other in parts[1:]:
+            for k, v in other.items():
+                if k in ("source", "fetchedAt", "providerEventId"):
+                    continue
+                if base.get(k) in (None, "") and v not in (None, ""):
+                    base[k] = v
+        base["sources"] = [p["source"] for p in parts]
+        base["source"] = " + ".join(base["sources"])
+        base["fetchedAt"] = max(p["fetchedAt"] for p in parts)
+        base["dedupeKey"] = key
+        base["_parts"] = [dict(p, dedupeKey=key) for p in parts]
+        merged.append(base)
+    return merged
+
+
 class IpoCalendarProvider:
     def __init__(self) -> None:
-        self.adapters: list[BaseIpoProvider] = [FinnhubIpoProvider(), FmpIpoProvider()]
-
-    def _dedupe(self, items: list[dict]) -> list[dict]:
-        seen: set[str] = set()
-        out: list[dict] = []
-        for it in items:
-            key = f"{it['companyName'].lower()}:{it.get('expectedDate') or ''}"
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append(it)
-        return out
+        self.adapters: list[BaseIpoProvider] = [IposMarketsIpo(), XflotIpo(), FinnhubIpoProvider(), FmpIpoProvider()]
 
     def fetch_ipos(self, from_date: str, to_date: str) -> tuple[list[dict], str, bool]:
+        """Query every enabled adapter (keyless providers complement each other); fail only if all of them fail."""
         configured = [a for a in self.adapters if a.is_configured()]
         if not configured:
             return [], "None configured", False
@@ -207,16 +242,14 @@ class IpoCalendarProvider:
         for adapter in configured:
             try:
                 rows = adapter.fetch_ipos(from_date, to_date)
-                used.append(adapter.name)
-                collected.extend(rows)
-                if rows:
-                    break
             except EventProviderError as e:
                 last_err = e
                 continue
+            used.append(adapter.name)
+            collected.extend(rows)
         if not used and last_err is not None:
             raise EventProviderError(str(last_err))
-        return self._dedupe(collected), ", ".join(used) or "Finnhub", True
+        return merge_ipo_rows(collected), ", ".join(used) or "Finnhub", True
 
 
 # ───────────────────── Corporate Actions Providers ─────────────────────

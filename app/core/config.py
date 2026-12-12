@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     ttl_corporate_actions_seconds: int = 900
     ttl_fundamentals_seconds: int = 3600
 
+    # Keyless event providers (verified; see docs/event-provider-verification.md). Each can be switched off in .env.
+    events_showmytrades_enabled: bool = True
+    events_ipos_markets_enabled: bool = True
+    events_xflot_enabled: bool = True
+    events_http_timeout_seconds: float = 8.0
+    events_http_max_retries: int = 2  # retries after the first attempt; hard-capped at 3
+    events_stale_after_seconds: int = 3600  # data older than this is flagged stale in API responses
+
     access_token_minutes: int = 15
     refresh_token_days: int = 14
 

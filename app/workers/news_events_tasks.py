@@ -73,3 +73,15 @@ def sync_ipos_and_actions() -> dict[str, int | str]:
         return {"status": "ok", "ipos": ipos.total, "actions": actions.total}
     finally:
         db.close()
+
+
+@celery_app.task(name="events.check_provider_health")
+def check_provider_health() -> dict[str, str]:
+    """Reads sync logs only (no provider traffic): warns when an enabled provider is degraded or unavailable."""
+    from app.services.event_sync import check_provider_health as _check
+
+    db = SessionLocal()
+    try:
+        return _check(db)
+    finally:
+        db.close()

@@ -22,6 +22,22 @@ ImpactLevel = Literal["High", "Medium", "Low"]
 DataKind = Literal["live", "delayed", "historical", "demo"]
 
 
+class Attribution(BaseModel):
+    provider: str
+    text: str
+    url: str
+
+
+class Freshness(BaseModel):
+    """Data-transparency block shared by calendar responses."""
+
+    stale: bool = False  # served from stored data because the provider failed, or data is older than the stale threshold
+    warning: str | None = None
+    attributions: list[Attribution] = []
+    coverage: str | None = None
+    lastSuccessfulSync: int | None = None
+
+
 class EconomicEventItem(BaseModel):
     providerEventId: str
     eventName: str
@@ -44,13 +60,14 @@ class EconomicEventItem(BaseModel):
     fetchedAt: int
 
 
-class PaginatedEconomicEventsResponse(BaseModel):
+class PaginatedEconomicEventsResponse(Freshness):
     items: list[EconomicEventItem]
     total: int
     page: int
     pageSize: int
     countries: list[str] = []
     regions: list[str] = []
+    currencies: list[str] = []
     categories: list[str] = []
     impacts: list[str] = []
     providerConfigured: bool = True
@@ -82,7 +99,7 @@ class EarningsEventItem(BaseModel):
     fetchedAt: int
 
 
-class PaginatedEarningsResponse(BaseModel):
+class PaginatedEarningsResponse(Freshness):
     items: list[EarningsEventItem]
     total: int
     page: int
@@ -143,11 +160,27 @@ class IpoEventItem(BaseModel):
     sharesOffered: float | None = None
     dealSize: float | None = None
     status: str | None = None
+    # Enriched by keyless providers (all optional; null = provider did not supply it, never zero)
+    openDate: str | None = None
+    closeDate: str | None = None
+    listingDate: str | None = None
+    priceBandLow: float | None = None
+    priceBandHigh: float | None = None
+    issueSizeCr: float | None = None  # INR crore
+    lotSize: int | None = None
+    subscriptionX: float | None = None  # overall subscription, times
+    listingGainPct: float | None = None
+    gmp: float | None = None  # INR, UNOFFICIAL grey-market premium
+    gmpPct: float | None = None
+    gmpDisputed: bool | None = None
+    gmpClassification: Literal["unofficial"] | None = None
+    board: str | None = None
+    sources: list[str] = []
     source: str
     fetchedAt: int
 
 
-class PaginatedIposResponse(BaseModel):
+class PaginatedIposResponse(Freshness):
     items: list[IpoEventItem]
     total: int
     page: int
@@ -188,3 +221,23 @@ class PaginatedCorporateActionsResponse(BaseModel):
     dataKind: DataKind = "delayed"
     source: str
     asOf: int
+
+
+class ProviderStatusItem(BaseModel):
+    provider: str
+    category: Literal["economic", "earnings", "ipo"]
+    classification: str
+    enabled: bool
+    availability: Literal["available", "degraded", "unavailable", "disabled", "unknown"]
+    lastSuccessfulSync: int | None = None
+    lastFailedSync: int | None = None
+    latestError: str | None = None
+    latestDataTimestamp: int | None = None
+    coverage: str
+    note: str
+    refreshMinutes: int = 0
+
+
+class ProviderStatusResponse(BaseModel):
+    providers: list[ProviderStatusItem]
+    generatedAt: int

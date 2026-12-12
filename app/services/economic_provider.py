@@ -12,6 +12,8 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 
 from app.core.config import get_settings
+from app.providers.events.base import ProviderFetchError
+from app.providers.events.economic.showmytrades import ShowMyTradesEconomic
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -49,8 +51,7 @@ _REGION_MAP: dict[str, str] = {
 }
 
 
-class EconomicProviderError(Exception):
-    pass
+EconomicProviderError = ProviderFetchError  # one error type across keyed and keyless adapters
 
 
 def country_to_region(country: str) -> str:
@@ -271,6 +272,7 @@ class EconomicCalendarProvider:
 
     def __init__(self) -> None:
         self.adapters: list[BaseEconomicProvider] = [
+            ShowMyTradesEconomic(),  # keyless, production-approved (see docs/event-provider-verification.md)
             FmpEconomicProvider(),
             FinnhubEconomicProvider(),
         ]

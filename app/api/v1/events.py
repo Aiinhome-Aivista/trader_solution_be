@@ -10,6 +10,7 @@ from app.schemas.events import (
     PaginatedEarningsResponse,
     PaginatedEconomicEventsResponse,
     PaginatedIposResponse,
+    ProviderStatusResponse,
 )
 from app.services import dividend_service as div_s
 from app.services import earnings_service as earn_s
@@ -18,9 +19,16 @@ from app.services import ipo_corporate_service as ipo_s
 from app.services.dividend_provider import DividendProviderError
 from app.services.earnings_provider import EarningsProviderError
 from app.services.economic_provider import EconomicProviderError
+from app.services.event_sync import provider_status
 from app.services.ipo_corporate_provider import EventProviderError
 
 router = APIRouter(prefix="/events", tags=["events"], dependencies=[Depends(rate_limit("events", 90, 60))])
+
+
+@router.get("/providers/status", response_model=ProviderStatusResponse)
+def providers_status(db: Session = Depends(get_db)):
+    """Per-provider enabled flag, availability, last success/failure and coverage (no raw provider payloads)."""
+    return provider_status(db)
 
 
 @router.get("/economic/categories")
@@ -32,6 +40,7 @@ def economic_categories() -> list[str]:
 def economic_calendar(
     q: str = "",
     country: str = "",
+    currency: str = "",
     region: str = "",
     category: str = "",
     impact: str = "",
@@ -48,6 +57,7 @@ def economic_calendar(
             db,
             q=q,
             country=country,
+            currency=currency,
             region=region,
             category=category,
             impact=impact,
@@ -143,12 +153,15 @@ def dividends_calendar(
 @router.get("/ipos", response_model=PaginatedIposResponse)
 def ipo_calendar(
     q: str = "",
+    symbol: str = "",
     country: str = "",
     exchange: str = "",
     status: str = "",
     industry: str = "",
     from_date: str | None = None,
     to_date: str | None = None,
+    sort_by: str = Query("expectedDate", pattern="^(expectedDate|companyName|status)$"),
+    sort_order: str = Query("", pattern="^(asc|desc|)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     refresh: bool = False,
@@ -158,12 +171,15 @@ def ipo_calendar(
         return ipo_s.get_ipo_events(
             db,
             q=q,
+            symbol=symbol,
             country=country,
             exchange=exchange,
             status=status,
             industry=industry,
             from_date=from_date,
             to_date=to_date,
+            sort_by=sort_by,
+            sort_order=sort_order,
             page=page,
             page_size=page_size,
             refresh=refresh,

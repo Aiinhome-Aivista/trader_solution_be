@@ -1,17 +1,21 @@
 """Economic calendar service: caching, DB deduplication, timezone conversion, filtering, pagination."""
+import logging
 import time
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.events import EconomicEvent
 from app.schemas.events import EconomicEventItem, PaginatedEconomicEventsResponse
-from app.services.economic_provider import EconomicCalendarProvider
+from app.services.economic_provider import EconomicCalendarProvider, EconomicProviderError, country_to_region
+from app.services.event_sync import flush_sync_logs, freshness
 from app.services.events_cache import cache_get, cache_set
+
+log = logging.getLogger(__name__)
 
 provider = EconomicCalendarProvider()
 _cache_get = cache_get
@@ -28,21 +32,20 @@ def resolve_tz(tz_name: str | None) -> tuple[ZoneInfo, str]:
 
 
 def persist_events(db: Session | None, events: list[dict]) -> int:
+    """Upsert by (source, provider_event_id). Existing rows are updated (actual/forecast/impact/time change over an
+    event's life); rows are never deleted, so history survives provider outages and empty responses."""
     if db is None or not events:
         return 0
-    inserted = 0
+    changed = 0
     try:
+        existing = {
+            (r.source, r.provider_event_id): r
+            for r in db.execute(
+                select(EconomicEvent).where(EconomicEvent.provider_event_id.in_([e["providerEventId"] for e in events]))
+            ).scalars()
+        }
         for ev in events:
-            exists = db.execute(
-                select(EconomicEvent.id).where(
-                    EconomicEvent.source == ev["source"],
-                    EconomicEvent.provider_event_id == ev["providerEventId"],
-                )
-            ).scalar_one_or_none()
-            if exists is not None:
-                continue
-            row = EconomicEvent(
-                provider_event_id=ev["providerEventId"],
+            vals = dict(
                 event_name=ev["eventName"][:255],
                 country=ev["country"][:64],
                 currency=(ev.get("currency") or "")[:16] or None,
@@ -55,18 +58,59 @@ def persist_events(db: Session | None, events: list[dict]) -> int:
                 description=ev.get("description"),
                 original_timezone=ev.get("originalTimezone") or "UTC",
                 event_date=datetime.fromtimestamp(ev["timestamp"], tz=UTC).replace(tzinfo=None),
-                source=ev["source"][:64],
                 fetched_at=datetime.fromtimestamp(ev["fetchedAt"], tz=UTC).replace(tzinfo=None),
             )
-            db.add(row)
-            try:
-                db.commit()
-                inserted += 1
-            except IntegrityError:
-                db.rollback()
+            row = existing.get((ev["source"][:64], ev["providerEventId"]))
+            if row is None:
+                db.add(EconomicEvent(provider_event_id=ev["providerEventId"], source=ev["source"][:64], **vals))
+                changed += 1
+            else:
+                diff = any(getattr(row, k) != v for k, v in vals.items() if k != "fetched_at")
+                for k, v in vals.items():
+                    setattr(row, k, v)
+                changed += int(diff)
+        db.commit()
     except SQLAlchemyError:
         db.rollback()
-    return inserted
+        log.warning("economic upsert failed")
+        return 0
+    return changed
+
+
+def _row_to_event(r: EconomicEvent) -> dict:
+    ts = int(r.event_date.replace(tzinfo=UTC).timestamp())
+    return {
+        "providerEventId": r.provider_event_id, "eventName": r.event_name, "country": r.country,
+        "region": country_to_region(r.country), "currency": r.currency, "category": r.category, "impact": r.impact or None,
+        "originalTimezone": r.original_timezone, "timestamp": ts, "previousValue": r.previous_value,
+        "forecastValue": r.forecast_value, "actualValue": r.actual_value, "unit": r.unit, "description": r.description,
+        "source": r.source, "fetchedAt": int(r.fetched_at.replace(tzinfo=UTC).timestamp()),
+    }
+
+
+def stored_events(db: Session | None, from_date: str, to_date: str) -> list[dict]:
+    """Events saved by earlier syncs (covers dates the provider no longer serves, e.g. released events with actuals)."""
+    if db is None:
+        return []
+    try:
+        lo = datetime.fromisoformat(from_date)
+        hi = datetime.fromisoformat(to_date) + timedelta(days=1)
+        rows = db.execute(select(EconomicEvent).where(EconomicEvent.event_date >= lo, EconomicEvent.event_date < hi)).scalars().all()
+    except (SQLAlchemyError, ValueError):
+        if db is not None:
+            db.rollback()
+        return []
+    return [_row_to_event(r) for r in rows]
+
+
+def _event_key(ev: dict) -> str:
+    return f"{ev['country'].lower()}:{ev['eventName'].lower()}:{ev['timestamp']}"
+
+
+def merge_events(fresh: list[dict], stored: list[dict]) -> list[dict]:
+    """Fresh provider rows win; stored rows only fill in events the provider no longer returns. Deterministic dedupe key."""
+    seen = {_event_key(e) for e in fresh}
+    return fresh + [e for e in stored if _event_key(e) not in seen]
 
 
 def get_economic_events(
@@ -74,6 +118,7 @@ def get_economic_events(
     *,
     q: str = "",
     country: str = "",
+    currency: str = "",
     region: str = "",
     category: str = "",
     impact: str = "",
@@ -96,19 +141,33 @@ def get_economic_events(
 
     cache_key = f"econ:{fetch_from}:{fetch_to}"
     cached = None if refresh else _cache_get(cache_key)
+    fell_back = False
     if cached:
-        raw_events = cached["events"]
+        fresh_events = cached["events"]
         used_source = cached["source"]
         configured = cached["configured"]
     else:
-        raw_events, used_source, configured = provider.fetch_events(fetch_from, fetch_to)
-        if raw_events:
+        try:
+            fresh_events, used_source, configured = provider.fetch_events(fetch_from, fetch_to)
+        except EconomicProviderError as e:
+            log.warning("economic provider failed: %s", e)
+            fresh_events, used_source, configured, fell_back = [], "Stored data", True, True
+        if fresh_events:
             _cache_set(
                 cache_key,
-                {"events": raw_events, "source": used_source, "configured": configured},
+                {"events": fresh_events, "source": used_source, "configured": configured},
                 ttl=get_settings().ttl_economic_calendar_seconds,
             )
-            persist_events(db, raw_events)
+            n = persist_events(db, fresh_events)
+            flush_sync_logs(db, {s.strip(): n for s in used_source.split(",")})
+        else:
+            flush_sync_logs(db)
+    stored = stored_events(db, fetch_from, fetch_to)
+    raw_events = merge_events(fresh_events, stored)
+    if not fresh_events and stored and not fell_back:
+        used_source = ", ".join(sorted({e["source"] for e in stored}))
+    if not raw_events and fell_back:
+        raise EconomicProviderError("no stored data and the provider is unavailable")
 
     tz_obj, tz_label = resolve_tz(tz)
     converted: list[EconomicEventItem] = []
@@ -142,6 +201,7 @@ def get_economic_events(
 
     countries = sorted({e.country for e in converted if e.country})
     regions = sorted({e.region for e in converted if e.region})
+    currencies = sorted({e.currency for e in converted if e.currency})
     categories = sorted({e.category for e in converted if e.category})
     impacts = [lvl for lvl in ("High", "Medium", "Low") if any(e.impact == lvl for e in converted)]
 
@@ -153,6 +213,8 @@ def get_economic_events(
         if needle and needle not in e.eventName.lower() and needle not in e.country.lower() and needle not in e.category.lower():
             continue
         if country and e.country.lower() != country.lower():
+            continue
+        if currency and (e.currency or "").lower() != currency.lower():
             continue
         if region and e.region.lower() != region.lower():
             continue
@@ -167,6 +229,7 @@ def get_economic_events(
     start = max(0, (page - 1) * page_size)
     paged = filtered[start : start + page_size]
     as_of = max((e.fetchedAt for e in converted), default=int(time.time()))
+    srcs = sorted({e["source"] for e in raw_events})
 
     return PaginatedEconomicEventsResponse(
         items=paged,
@@ -175,10 +238,12 @@ def get_economic_events(
         pageSize=page_size,
         countries=countries,
         regions=regions,
+        currencies=currencies,
         categories=categories,
         impacts=impacts,
-        providerConfigured=configured,
+        providerConfigured=configured or bool(stored),
         dataKind="delayed",
         source=used_source,
         asOf=as_of,
+        **freshness(srcs, as_of, fell_back=fell_back),
     )

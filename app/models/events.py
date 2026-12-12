@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, Float, Index, String, Text
+from sqlalchemy import BigInteger, Boolean, Date, Float, Index, Integer, String, Text
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,6 +16,7 @@ class EconomicEvent(Base):
         Index("ix_economic_events_date", "event_date"),
         Index("ix_economic_events_country_date", "country", "event_date"),
         Index("ix_economic_events_impact_date", "impact", "event_date"),
+        Index("ix_economic_events_currency_date", "currency", "event_date"),
         {"mysql_engine": "InnoDB"},
     )
 
@@ -100,6 +101,10 @@ class IpoEvent(Base):
         Index("uq_ipo_events_source_company_date", "source", "company_name", "expected_date", unique=True),
         Index("ix_ipo_events_expected_date", "expected_date"),
         Index("ix_ipo_events_status_date", "status", "expected_date"),
+        Index("uq_ipo_events_source_provider_id", "source", "provider_event_id", unique=True),
+        Index("ix_ipo_events_dedupe_key", "dedupe_key"),
+        Index("ix_ipo_events_symbol", "symbol"),
+        Index("ix_ipo_events_country_exchange", "country", "exchange"),
         {"mysql_engine": "InnoDB"},
     )
 
@@ -116,8 +121,45 @@ class IpoEvent(Base):
     shares_offered: Mapped[float | None] = mapped_column(Float, nullable=True)
     deal_size: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    provider_event_id: Mapped[str | None] = mapped_column(String(191), nullable=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(191), nullable=True)  # same across providers reporting one IPO
+    board: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    open_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    close_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    listing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    price_band_low: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price_band_high: Mapped[float | None] = mapped_column(Float, nullable=True)
+    issue_size_cr: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lot_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    subscription_x: Mapped[float | None] = mapped_column(Float, nullable=True)
+    listing_gain_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    gmp: Mapped[float | None] = mapped_column(Float, nullable=True)  # unofficial grey-market premium
+    gmp_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    gmp_disputed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    gmp_classification: Mapped[str | None] = mapped_column(String(16), nullable=True)
     source: Mapped[str] = mapped_column(String(64), nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
+
+
+class EventProviderSyncLog(Base):
+    __tablename__ = "event_provider_sync_logs"
+    __table_args__ = (
+        Index("ix_event_sync_provider_started", "provider", "started_at"),
+        Index("ix_event_sync_category_started", "category", "started_at"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(8), nullable=False)  # ok | error
+    started_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    records_fetched: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    records_upserted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_summary: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    data_timestamp: Mapped[datetime | None] = mapped_column(DT, nullable=True)
 
 
 class CorporateAction(Base):

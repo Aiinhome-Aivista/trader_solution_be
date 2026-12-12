@@ -69,3 +69,22 @@ def register(client, email="trader@example.com", password="correct-horse-1", nam
 
 def auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(autouse=True)
+def _no_live_event_providers(monkeypatch):
+    """Tests must never depend on third-party availability: block real provider HTTP and reset provider state."""
+    from app.providers.events import base
+    from app.providers.events.economic import showmytrades
+    from app.providers.events.ipo import ipos_markets, xflot
+    from app.services import events_cache
+
+    def _blocked(*a, **k):
+        raise base.ProviderFetchError("network disabled in tests")
+
+    for mod in (base, showmytrades, ipos_markets, xflot):
+        monkeypatch.setattr(mod, "fetch_json", _blocked)
+    base.reset_health()
+    events_cache._mem_cache.clear()
+    yield
+    base.reset_health()
