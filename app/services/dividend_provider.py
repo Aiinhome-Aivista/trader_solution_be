@@ -8,7 +8,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
-from datetime import UTC, datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime, timedelta
 
 from app.core.config import get_settings
 from app.services import market_service as ms
@@ -222,9 +223,14 @@ class YahooDividendProvider(BaseDividendProvider):
                 "forwardYield": forward_yield,
                 "exDividendDate": ex_date,
                 "recordDate": None,
-                "paymentDate": None,
+                "paymentDate": (
+                    datetime.fromtimestamp(x["dividendDate"], tz=UTC).strftime("%Y-%m-%d")
+                    if x.get("exDividendDate") and isinstance(x.get("dividendDate"), (int, float)) and x["dividendDate"] > 0
+                    else None
+                ),
                 "declarationDate": None,
                 "frequency": None,
+                "dividendType": "Regular" if f_rate is not None and f_rate > 0 else None,
                 "currency": x.get("currency"),
                 "source": self.name,
                 "fetchedAt": now,
@@ -232,24 +238,140 @@ class YahooDividendProvider(BaseDividendProvider):
         return out
 
 
+def _parse_us_date(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    s = raw.strip()
+    if not s or s.upper() in ("N/A", "NONE", "-"):
+        return None
+    for fmt in ("%m/%d/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s[:10], fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def _infer_frequency(per_payout: float | None, annual_rate: float | None) -> str | None:
+    if not per_payout or not annual_rate or per_payout <= 0 or annual_rate <= 0:
+        return None
+    ratio = annual_rate / per_payout
+    if abs(ratio - 12) <= 1.0:
+        return "Monthly"
+    if abs(ratio - 4) <= 0.4:
+        return "Quarterly"
+    if abs(ratio - 2) <= 0.25:
+        return "Semi-Annual"
+    if abs(ratio - 1) <= 0.15:
+        return "Annual"
+    return None
+
+
+class NasdaqDividendProvider(BaseDividendProvider):
+    name = "Nasdaq"
+    complementary = True
+    _URL = "https://api.nasdaq.com/api/calendar/dividends"
+
+    def is_configured(self) -> bool:
+        return get_settings().unlicensed_providers_allowed
+
+    def _fetch_day(self, day_str: str, needle: str, now: int) -> list[dict]:
+        req = urllib.request.Request(
+            f"{self._URL}?date={urllib.parse.quote(day_str)}",
+            headers={"User-Agent": _UA, "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=get_settings().news_timeout_seconds) as r:
+                payload = json.loads(r.read().decode("utf-8"))
+        except Exception:
+            return []
+        rows = ((payload.get("data") or {}).get("calendar") or {}).get("rows") or []
+        out: list[dict] = []
+        for x in rows:
+            sym = (x.get("symbol") or "").strip().upper()
+            ex_date = _parse_us_date(x.get("dividend_Ex_Date")) or day_str
+            if not sym or (needle and sym != needle):
+                continue
+            amt = _to_float(x.get("dividend_Rate"))
+            ann = _to_float(x.get("indicated_Annual_Dividend"))
+            freq = _infer_frequency(amt, ann)
+            ref = ALL_REFS.get(sym)
+            out.append({
+                "symbol": sym,
+                "companyName": (x.get("companyName") or sym).strip(),
+                "exchange": ref.exchange if ref else "NASDAQ/NYSE",
+                "country": ref.country if ref else "United States",
+                "sector": ref.sector if ref else None,
+                "dividendAmount": round(amt, 4) if amt is not None else None,
+                "dividendYield": None,
+                "trailingYield": None,
+                "forwardYield": None,
+                "exDividendDate": ex_date,
+                "recordDate": _parse_us_date(x.get("record_Date")),
+                "paymentDate": _parse_us_date(x.get("payment_Date")),
+                "declarationDate": _parse_us_date(x.get("announcement_Date")),
+                "frequency": freq,
+                "dividendType": "Regular" if freq else None,
+                "currency": "USD",
+                "source": self.name,
+                "fetchedAt": now,
+            })
+        return out
+
+    def fetch_dividends(self, from_date: str, to_date: str, symbol: str = "") -> list[dict]:
+        try:
+            lo = date.fromisoformat(from_date[:10])
+            hi = date.fromisoformat(to_date[:10])
+        except ValueError:
+            lo = date.today()
+            hi = lo + timedelta(days=10)
+        if hi < lo:
+            lo, hi = hi, lo
+        days: list[str] = []
+        cur = lo
+        while cur <= hi and len(days) < 12:
+            if cur.weekday() < 5:
+                days.append(cur.isoformat())
+            cur += timedelta(days=1)
+        if not days:
+            days = [lo.isoformat()]
+
+        now = int(time.time())
+        needle = symbol.strip().upper()
+        out: list[dict] = []
+        with ThreadPoolExecutor(max_workers=min(4, len(days))) as pool:
+            for chunk in pool.map(lambda d: self._fetch_day(d, needle, now), days):
+                out.extend(chunk)
+        return out
+
+
 class DividendCalendarProvider:
-    """Orchestrates FMP, Finnhub, and Yahoo Finance dividend providers with fallback and dedupe."""
+    """Orchestrates FMP, Finnhub, Nasdaq, and Yahoo Finance dividend providers with fallback and dedupe."""
 
     def __init__(self) -> None:
         self.adapters: list[BaseDividendProvider] = [
             FmpDividendProvider(),
             FinnhubDividendProvider(),
+            NasdaqDividendProvider(),
             YahooDividendProvider(),
         ]
 
     def _dedupe(self, items: list[dict]) -> list[dict]:
-        seen: set[str] = set()
+        seen: dict[str, dict] = {}
         out: list[dict] = []
         for it in items:
             key = f"{it['symbol']}:{it['exDividendDate']}"
-            if key in seen:
+            existing = seen.get(key)
+            if existing is not None:
+                for f in (
+                    "recordDate", "paymentDate", "declarationDate", "frequency",
+                    "dividendType", "dividendYield", "trailingYield", "forwardYield",
+                    "exchange", "country", "sector", "currency",
+                ):
+                    if existing.get(f) is None and it.get(f) is not None:
+                        existing[f] = it[f]
                 continue
-            seen.add(key)
+            seen[key] = it
             out.append(it)
         return out
 
@@ -260,12 +382,18 @@ class DividendCalendarProvider:
         for adapter in self.adapters:
             if not adapter.is_configured():
                 continue
+            if (
+                not getattr(adapter, "complementary", False)
+                and collected
+                and used_sources
+                and used_sources[0] in ("Financial Modeling Prep", "Finnhub")
+            ):
+                continue
             try:
                 rows = adapter.fetch_dividends(from_date, to_date, symbol=symbol)
                 if rows:
                     collected.extend(rows)
                     used_sources.append(adapter.name)
-                    break
             except DividendProviderError as e:
                 last_err = e
                 continue
