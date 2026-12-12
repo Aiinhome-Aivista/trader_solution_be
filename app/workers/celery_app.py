@@ -2,7 +2,10 @@ from celery import Celery
 
 from app.core.config import get_settings
 
-celery_app = Celery("traderssolution", broker=get_settings().redis_url, backend=get_settings().redis_url)
+celery_app = Celery(
+    "traderssolution", broker=get_settings().redis_url, backend=get_settings().redis_url,
+    include=["app.workers.fundamentals_tasks"],
+)
 celery_app.conf.update(
     task_serializer="json",
     result_serializer="json",

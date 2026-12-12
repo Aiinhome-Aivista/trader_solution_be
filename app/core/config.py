@@ -32,6 +32,24 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 60.0
     llm_daily_token_budget: int = 200_000  # per user per UTC day; 0 disables the check
 
+    # Fundamentals (financial statements). Keys stay server-side; providers without a key are skipped.
+    fmp_api_key: SecretStr | None = None
+    fmp_base_url: str = "https://financialmodelingprep.com/stable"
+    finnhub_api_key: SecretStr | None = None
+    finnhub_base_url: str = "https://finnhub.io/api/v1"
+    fundamentals_provider_order: str = "fmp,finnhub,yahoo"  # first provider with data wins
+    fundamentals_cache_ttl_seconds: int = 6 * 3600  # Redis / in-process response cache
+    fundamentals_db_fresh_seconds: int = 24 * 3600  # DB rows younger than this are served without calling a provider
+
+    # Fundamentals (financial statements). Keys stay server-side; providers without a key are skipped.
+    fmp_api_key: SecretStr | None = None
+    fmp_base_url: str = "https://financialmodelingprep.com/stable"
+    finnhub_api_key: SecretStr | None = None
+    finnhub_base_url: str = "https://finnhub.io/api/v1"
+    fundamentals_provider_order: str = "fmp,finnhub,yahoo"  # first provider with data wins
+    fundamentals_cache_ttl_seconds: int = 6 * 3600  # Redis / in-process response cache
+    fundamentals_db_fresh_seconds: int = 24 * 3600  # DB rows younger than this are served without calling a provider
+
     access_token_minutes: int = 15
     refresh_token_days: int = 14
 
