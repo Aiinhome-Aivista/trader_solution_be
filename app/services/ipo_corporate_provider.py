@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.providers.events.base import ProviderFetchError
 from app.providers.events.ipo._common import norm_name
 from app.providers.events.ipo.ipos_markets import IposMarketsIpo
+from app.providers.events.ipo.sec_edgar import SecEdgarIpo
 from app.providers.events.ipo.xflot import XflotIpo
 from app.services.market_catalog import ALL_REFS
 
@@ -229,7 +230,7 @@ def merge_ipo_rows(rows: list[dict]) -> list[dict]:
 
 class IpoCalendarProvider:
     def __init__(self) -> None:
-        self.adapters: list[BaseIpoProvider] = [IposMarketsIpo(), XflotIpo(), FinnhubIpoProvider(), FmpIpoProvider()]
+        self.adapters: list[BaseIpoProvider] = [IposMarketsIpo(), XflotIpo(), SecEdgarIpo(), FinnhubIpoProvider(), FmpIpoProvider()]
 
     def fetch_ipos(self, from_date: str, to_date: str) -> tuple[list[dict], str, bool]:
         """Query every enabled adapter (keyless providers complement each other); fail only if all of them fail."""
@@ -249,7 +250,15 @@ class IpoCalendarProvider:
             collected.extend(rows)
         if not used and last_err is not None:
             raise EventProviderError(str(last_err))
-        return merge_ipo_rows(collected), ", ".join(used) or "Finnhub", True
+        # Regulatory filings are discovery records, never merged into (or mistaken for) confirmed IPO rows.
+        filings = [r for r in collected if r.get("recordType") == "regulatory_filing_detected"]
+        confirmed = [r for r in collected if r.get("recordType") != "regulatory_filing_detected"]
+        merged = merge_ipo_rows(confirmed)
+        for f in filings:
+            f["sources"] = [f["source"]]
+            f["dedupeKey"] = f["providerEventId"]
+            merged.append(f)
+        return merged, ", ".join(used) or "Finnhub", True
 
 
 # ───────────────────── Corporate Actions Providers ─────────────────────

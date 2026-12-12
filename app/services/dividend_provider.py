@@ -181,7 +181,7 @@ class YahooDividendProvider(BaseDividendProvider):
     _QUOTE = "https://query2.finance.yahoo.com/v7/finance/quote"
 
     def is_configured(self) -> bool:
-        return True
+        return get_settings().unlicensed_providers_allowed
 
     def fetch_dividends(self, from_date: str, to_date: str, symbol: str = "") -> list[dict]:
         syms = [symbol.strip().upper()] if symbol.strip() else _DIVIDEND_UNIVERSE

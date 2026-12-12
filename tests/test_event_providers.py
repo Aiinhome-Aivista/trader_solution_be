@@ -402,7 +402,7 @@ def test_provider_status_endpoint(client, engine_session, clean_events):
     by = {p["provider"]: p for p in body["providers"]}
     assert by["ShowMyTrades"]["availability"] == "available" and by["ShowMyTrades"]["latestDataTimestamp"] == 1797000000
     assert by["Xflot"]["availability"] == "unavailable" and by["Xflot"]["latestError"] == "HTTP 503" and by["Xflot"]["lastFailedSync"]
-    for name in ("XOOMAR", "PipAtlas", "EarningsNxt", "oanor IPO API"):
+    for name in ("XOOMAR", "PipAtlas", "Bank of England", "oanor IPO API"):
         assert by[name]["enabled"] is False and by[name]["availability"] == "disabled"
     assert by["IPOs.markets"]["availability"] == "unknown"  # enabled, never synced
     assert "raw" not in json.dumps(body).lower()
@@ -410,8 +410,10 @@ def test_provider_status_endpoint(client, engine_session, clean_events):
 
 def test_only_approved_providers_can_be_enabled():
     enabled = {p.name for p in registry.CATALOGUE if p.enabled}
-    assert enabled <= {"ShowMyTrades", "IPOs.markets", "Xflot"}
-    assert all(p.classification == registry.APPROVED for p in registry.CATALOGUE if p.setting)
+    assert enabled <= {"ShowMyTrades", "Federal Reserve", "European Central Bank", "IPOs.markets", "Xflot",
+                       "UK Office for National Statistics",
+                       "US Census Bureau", "US Bureau of Economic Analysis"}  # SEC EDGAR stays off without SEC_USER_AGENT
+    assert all(p.classification in registry.ENABLEABLE for p in registry.CATALOGUE if p.setting)
 
 
 def test_provider_can_be_disabled_by_configuration(monkeypatch):

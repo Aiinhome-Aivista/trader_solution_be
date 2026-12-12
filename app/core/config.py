@@ -50,12 +50,27 @@ class Settings(BaseSettings):
     events_showmytrades_enabled: bool = True
     events_ipos_markets_enabled: bool = True
     events_xflot_enabled: bool = True
+    events_fed_calendar_enabled: bool = True
+    events_ecb_calendar_enabled: bool = True
+    events_ons_calendar_enabled: bool = True
+    events_census_calendar_enabled: bool = True
+    events_bea_calendar_enabled: bool = True
+    sec_user_agent: str = ""  # operator contact required by SEC fair-access; EDGAR provider stays off while unset/invalid
+    events_sec_edgar_enabled: bool = True
+    # Unlicensed/non-commercial sources (Yahoo) are for local development only unless explicitly enabled.
+    events_allow_unlicensed_providers: bool | None = None  # None => allowed outside production only
     events_http_timeout_seconds: float = 8.0
     events_http_max_retries: int = 2  # retries after the first attempt; hard-capped at 3
     events_stale_after_seconds: int = 3600  # data older than this is flagged stale in API responses
 
     access_token_minutes: int = 15
     refresh_token_days: int = 14
+
+    @property
+    def unlicensed_providers_allowed(self) -> bool:
+        """Sources whose terms forbid commercial use (e.g. Yahoo) run only in development unless explicitly enabled."""
+        v = self.events_allow_unlicensed_providers
+        return (not self.is_production) if v is None else v
 
     @property
     def is_production(self) -> bool:

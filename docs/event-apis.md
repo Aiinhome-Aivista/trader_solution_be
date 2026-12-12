@@ -19,3 +19,18 @@ Sync: Celery beat — economic 15 min, earnings 30 min, IPOs 30 min, provider-he
 Adapters additionally reuse their last snapshot for 15 min (ShowMyTrades, IPOs.markets) / 5 min (Xflot) and use ETag `If-None-Match`.
 Cache: Redis (in-process fallback) per module; DB is the durable store. Locks: `acquire_job_lock` per job. Failures never delete rows.
 Config: `EVENTS_SHOWMYTRADES_ENABLED`, `EVENTS_IPOS_MARKETS_ENABLED`, `EVENTS_XFLOT_ENABLED`, `EVENTS_HTTP_TIMEOUT_SECONDS`, `EVENTS_HTTP_MAX_RETRIES`, `EVENTS_STALE_AFTER_SECONDS`.
+
+
+## Zero-budget round additions
+
+* Every economic, dividend and IPO row may carry `sourceUrl` (publisher page / filing). Only `https://` URLs are rendered as links.
+* `GET /ipos?record_type=confirmed_ipo|regulatory_filing_detected`, `status=Filed|Registration pending|Pricing announced|Closed|Listed|...`,
+  `sort_by=filingDate`. IPO items add `recordType`, `pipelineStage`, `filingForm`, `filingDate`, `registrantId`. The default view
+  (no status / dates) lists confirmed IPOs only.
+* `GET /providers/status` items add: `countries`, `exchanges`, `sourceFormat`, `authRequirement`, `licence`, `attributionRequired`,
+  `commercialUse`, `redistribution`, `rateLimit`, `homepage`, `disabledReason`; `classification` is one of
+  `approved | approved_with_attribution | technical_access_only | permission_required | restricted | unavailable`.
+* `GET /coverage` (extended in place; `?refresh=true` recomputes) per category: `providerCount`, `registeredProviders`,
+  `supportedCountries`, `coveredCountries` (stored records), `freshCountries` (newest record within `freshWithinDays`=7 of today),
+  `coveragePct`, `freshPct`, `lastRefresh`, `missingCountries`, `licensing[]`, and per country
+  `status: covered | stale | supported_no_data | no_provider`, `supportedBy`, `returnedRecords`, `fresh`, `latestRecordDate`.

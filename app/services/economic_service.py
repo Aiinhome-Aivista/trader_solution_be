@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models.events import EconomicEvent
 from app.schemas.events import EconomicEventItem, PaginatedEconomicEventsResponse
-from app.services.economic_provider import EconomicCalendarProvider, EconomicProviderError, country_to_region
+from app.services.economic_provider import EconomicCalendarProvider, EconomicProviderError, collapse_all_day, country_to_region
 from app.services.event_sync import flush_sync_logs, freshness
 from app.services.events_cache import cache_get, cache_set
 
@@ -56,6 +56,8 @@ def persist_events(db: Session | None, events: list[dict]) -> int:
                 actual_value=(ev.get("actualValue") or "")[:64] or None,
                 unit=(ev.get("unit") or "")[:32] or None,
                 description=ev.get("description"),
+                all_day=bool(ev.get("allDay")),
+                source_url=(ev.get("sourceUrl") or "")[:512] or None,
                 original_timezone=ev.get("originalTimezone") or "UTC",
                 event_date=datetime.fromtimestamp(ev["timestamp"], tz=UTC).replace(tzinfo=None),
                 fetched_at=datetime.fromtimestamp(ev["fetchedAt"], tz=UTC).replace(tzinfo=None),
@@ -82,9 +84,9 @@ def _row_to_event(r: EconomicEvent) -> dict:
     return {
         "providerEventId": r.provider_event_id, "eventName": r.event_name, "country": r.country,
         "region": country_to_region(r.country), "currency": r.currency, "category": r.category, "impact": r.impact or None,
-        "originalTimezone": r.original_timezone, "timestamp": ts, "previousValue": r.previous_value,
+        "originalTimezone": r.original_timezone, "allDay": bool(r.all_day), "timestamp": ts, "previousValue": r.previous_value,
         "forecastValue": r.forecast_value, "actualValue": r.actual_value, "unit": r.unit, "description": r.description,
-        "source": r.source, "fetchedAt": int(r.fetched_at.replace(tzinfo=UTC).timestamp()),
+        "sourceUrl": r.source_url, "source": r.source, "fetchedAt": int(r.fetched_at.replace(tzinfo=UTC).timestamp()),
     }
 
 
@@ -110,7 +112,7 @@ def _event_key(ev: dict) -> str:
 def merge_events(fresh: list[dict], stored: list[dict]) -> list[dict]:
     """Fresh provider rows win; stored rows only fill in events the provider no longer returns. Deterministic dedupe key."""
     seen = {_event_key(e) for e in fresh}
-    return fresh + [e for e in stored if _event_key(e) not in seen]
+    return collapse_all_day(fresh + [e for e in stored if _event_key(e) not in seen])
 
 
 def get_economic_events(
@@ -172,9 +174,11 @@ def get_economic_events(
     tz_obj, tz_label = resolve_tz(tz)
     converted: list[EconomicEventItem] = []
     for ev in raw_events:
-        local_dt = datetime.fromtimestamp(ev["timestamp"], tz=UTC).astimezone(tz_obj)
+        utc_dt = datetime.fromtimestamp(ev["timestamp"], tz=UTC)
+        all_day = bool(ev.get("allDay"))
+        local_dt = utc_dt if all_day else utc_dt.astimezone(tz_obj)  # date-only events never shift across days
         ev_date = local_dt.strftime("%Y-%m-%d")
-        ev_time = local_dt.strftime("%H:%M")
+        ev_time = "" if all_day else local_dt.strftime("%H:%M")
         converted.append(
             EconomicEventItem(
                 providerEventId=ev["providerEventId"],
@@ -189,11 +193,13 @@ def get_economic_events(
                 timezone=tz_label,
                 originalTimezone=ev.get("originalTimezone") or "UTC",
                 timestamp=ev["timestamp"],
+                allDay=all_day,
                 previousValue=ev.get("previousValue"),
                 forecastValue=ev.get("forecastValue"),
                 actualValue=ev.get("actualValue"),
                 unit=ev.get("unit"),
                 description=ev.get("description"),
+                sourceUrl=ev.get("sourceUrl"),
                 source=ev["source"],
                 fetchedAt=ev["fetchedAt"],
             )

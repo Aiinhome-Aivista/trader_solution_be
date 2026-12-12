@@ -16,6 +16,7 @@ from app.services import dividend_service as div_s
 from app.services import earnings_service as earn_s
 from app.services import economic_service as es
 from app.services import ipo_corporate_service as ipo_s
+from app.services.coverage_service import coverage_report
 from app.services.dividend_provider import DividendProviderError
 from app.services.earnings_provider import EarningsProviderError
 from app.services.economic_provider import EconomicProviderError
@@ -29,6 +30,12 @@ router = APIRouter(prefix="/events", tags=["events"], dependencies=[Depends(rate
 def providers_status(db: Session = Depends(get_db)):
     """Per-provider enabled flag, availability, last success/failure and coverage (no raw provider payloads)."""
     return provider_status(db)
+
+
+@router.get("/coverage")
+def events_coverage(refresh: bool = False, db: Session = Depends(get_db)):
+    """Measured coverage per category: which target countries/exchanges have stored data, from which providers."""
+    return coverage_report(db, refresh=refresh)
 
 
 @router.get("/economic/categories")
@@ -115,12 +122,18 @@ def dividends_calendar(
     country: str = "",
     exchange: str = "",
     sector: str = "",
+    dividend_type: str = "",
+    ex_date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    payment_date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     from_date: str | None = None,
     to_date: str | None = None,
     min_yield: float | None = None,
     max_yield: float | None = None,
-    bucket: str = Query("all", pattern="^(all|upcoming|today|recent)$"),
-    sort_by: str = Query("exDividendDate", pattern="^(exDividendDate|dividendYield|dividendAmount|companyName)$"),
+    bucket: str = Query("all", pattern="^(all|upcoming|today|recent|week|announced|payments|historical)$"),
+    sort_by: str = Query(
+        "exDividendDate",
+        pattern="^(exDividendDate|paymentDate|declarationDate|dividendYield|dividendAmount|companyName|symbol|country)$",
+    ),
     sort_dir: str = Query("asc", pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
@@ -135,6 +148,9 @@ def dividends_calendar(
             country=country,
             exchange=exchange,
             sector=sector,
+            dividend_type=dividend_type,
+            ex_date=ex_date,
+            payment_date=payment_date,
             from_date=from_date,
             to_date=to_date,
             min_yield=min_yield,
@@ -157,10 +173,11 @@ def ipo_calendar(
     country: str = "",
     exchange: str = "",
     status: str = "",
+    record_type: str = Query("", pattern="^(confirmed_ipo|regulatory_filing_detected|)$"),
     industry: str = "",
     from_date: str | None = None,
     to_date: str | None = None,
-    sort_by: str = Query("expectedDate", pattern="^(expectedDate|companyName|status)$"),
+    sort_by: str = Query("expectedDate", pattern="^(expectedDate|companyName|status|filingDate)$"),
     sort_order: str = Query("", pattern="^(asc|desc|)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
@@ -175,6 +192,7 @@ def ipo_calendar(
             country=country,
             exchange=exchange,
             status=status,
+            record_type=record_type,
             industry=industry,
             from_date=from_date,
             to_date=to_date,

@@ -110,6 +110,9 @@ def provider_status(db: Session | None) -> ProviderStatusResponse:
             lastSuccessfulSync=ok_ts, lastFailedSync=err_ts,
             latestError=err_msg if (err_ts and (not ok_ts or err_ts >= ok_ts)) else None,
             latestDataTimestamp=data_ts, coverage=p.coverage, note=p.note, refreshMinutes=p.refresh_minutes,
+            countries=list(p.countries), exchanges=list(p.exchanges), sourceFormat=p.source_format, authRequirement=p.auth,
+            licence=p.licence, attributionRequired=p.attribution_required, commercialUse=p.commercial_use,
+            redistribution=p.redistribution, rateLimit=p.rate_limit, homepage=p.homepage, disabledReason=p.disabled_reason,
         ))
     return ProviderStatusResponse(providers=items, generatedAt=now)
 

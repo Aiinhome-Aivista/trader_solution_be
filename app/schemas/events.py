@@ -51,11 +51,13 @@ class EconomicEventItem(BaseModel):
     timezone: str  # requested user timezone
     originalTimezone: str
     timestamp: int  # UTC unix seconds
+    allDay: bool = False  # source publishes the date only; eventTime is empty
     previousValue: str | None = None
     forecastValue: str | None = None
     actualValue: str | None = None
     unit: str | None = None
     description: str | None = None
+    sourceUrl: str | None = None  # page on the publisher's site the record came from
     source: str
     fetchedAt: int
 
@@ -128,13 +130,15 @@ class DividendEventItem(BaseModel):
     paymentDate: str | None = None
     declarationDate: str | None = None
     frequency: str | None = None
-    currency: str | None = None
+    currency: str | None = None  # original payment currency, never converted
+    dividendType: str | None = None  # only when the provider states it (e.g. regular/special)
+    sourceUrl: str | None = None
     status: Literal["upcoming", "today", "recent"]
     source: str
     fetchedAt: int
 
 
-class PaginatedDividendsResponse(BaseModel):
+class PaginatedDividendsResponse(Freshness):
     items: list[DividendEventItem]
     total: int
     page: int
@@ -142,6 +146,7 @@ class PaginatedDividendsResponse(BaseModel):
     countries: list[str] = []
     exchanges: list[str] = []
     sectors: list[str] = []
+    dividendTypes: list[str] = []
     dataKind: DataKind = "delayed"
     source: str
     asOf: int
@@ -175,6 +180,12 @@ class IpoEventItem(BaseModel):
     gmpDisputed: bool | None = None
     gmpClassification: Literal["unofficial"] | None = None
     board: str | None = None
+    sourceUrl: str | None = None  # original filing / announcement
+    recordType: Literal["confirmed_ipo", "regulatory_filing_detected"] | None = None
+    pipelineStage: str | None = None  # only a filing-derived label, e.g. "Filed", "Price range announced"
+    filingForm: str | None = None
+    filingDate: str | None = None
+    registrantId: str | None = None
     sources: list[str] = []
     source: str
     fetchedAt: int
@@ -225,7 +236,7 @@ class PaginatedCorporateActionsResponse(BaseModel):
 
 class ProviderStatusItem(BaseModel):
     provider: str
-    category: Literal["economic", "earnings", "ipo"]
+    category: Literal["economic", "earnings", "dividend", "ipo"]
     classification: str
     enabled: bool
     availability: Literal["available", "degraded", "unavailable", "disabled", "unknown"]
@@ -236,6 +247,17 @@ class ProviderStatusItem(BaseModel):
     coverage: str
     note: str
     refreshMinutes: int = 0
+    countries: list[str] = []  # countries the provider SUPPORTS (not proof it currently returns records)
+    exchanges: list[str] = []
+    sourceFormat: str = ""
+    authRequirement: str = "none"
+    licence: str = ""
+    attributionRequired: bool = False
+    commercialUse: str = "unverified"
+    redistribution: str = "unverified"
+    rateLimit: str = ""
+    homepage: str = ""
+    disabledReason: str | None = None
 
 
 class ProviderStatusResponse(BaseModel):

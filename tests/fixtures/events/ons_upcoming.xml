@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>ONS Release Calendar RSS Feed.</title>
+    <link>https://www.ons.gov.uk/releasecalendar</link>
+    <description>Latest ONS releases</description>
+    <item>
+      <title>Labour market in the regions of the UK: December 2026</title>
+      <link>https://www.ons.gov.uk/releases/labourmarketintheregionsoftheukdecember2026</link>
+      <description>Regional, local authority, and parliamentary constituency breakdowns of changes in UK employment, unemployment, and economic inactivity, and other related statistics. These are official statistics in development.</description>
+      <guid>https://www.ons.gov.uk/releases/labourmarketintheregionsoftheukdecember2026</guid>
+      <pubDate>Tue, 15 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>UK Labour Market: December 2026</title>
+      <link>https://www.ons.gov.uk/releases/uklabourmarketdecember2026</link>
+      <description>Estimates of employment, unemployment, inactivity, average weekly earnings, vacancies and other labour market related statistics for the UK.</description>
+      <guid>https://www.ons.gov.uk/releases/uklabourmarketdecember2026</guid>
+      <pubDate>Tue, 15 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Public sector employment, UK: September 2026 time series</title>
+      <link>https://www.ons.gov.uk/releases/publicsectoremploymentukseptember2026timeseries</link>
+      <description>Seasonally adjusted and non-seasonally adjusted quarterly time series of UK public sector employment, containing the latest estimates.</description>
+      <guid>https://www.ons.gov.uk/releases/publicsectoremploymentukseptember2026timeseries</guid>
+      <pubDate>Tue, 15 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Public sector employment, UK: September 2026</title>
+      <link>https://www.ons.gov.uk/releases/publicsectoremploymentukseptember2026</link>
+      <description>Quarterly estimates on a headcount and full-time equivalent basis by sector, industry and region.</description>
+      <guid>https://www.ons.gov.uk/releases/publicsectoremploymentukseptember2026</guid>
+      <pubDate>Tue, 15 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Labour market statistics time series: December 2026</title>
+      <link>https://www.ons.gov.uk/releases/labourmarketstatisticstimeseriesdecember2026</link>
+      <description>Large dataset which contains labour market statistics data time series.</description>
+      <guid>https://www.ons.gov.uk/releases/labourmarketstatisticstimeseriesdecember2026</guid>
+      <pubDate>Tue, 15 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Earnings and employment from Pay As You Earn Real Time Information, UK: December 2026</title>
+      <link>https://www.ons.gov.uk/releases/earningsandemploymentfrompayasyouearnrealtimeinformationukdecember2026</link>
+      <description>Monthly estimates of payrolled employees and their pay from HM Revenue and Customs’ (HMRC’s) Pay As You Earn (PAYE) Real Time Information (RTI) data. This is a joint release between HMRC and the Office for National Statistics (ONS). </description>
+      <guid>https://www.ons.gov.uk/releases/earningsandemploymentfrompayasyouearnrealtimeinformationukdecember2026</guid>
+      <pubDate>Tue, 15 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>UK labour market statistics quarterly quality assessment: December 2026</title>
+      <link>https://www.ons.gov.uk/releases/uklabourmarketstatisticsquarterlyqualityassessmentdecember2026</link>
+      <description>A quarterly quality assessment of UK labour market statistics.</description>
+      <guid>https://www.ons.gov.uk/releases/uklabourmarketstatisticsquarterlyqualityassessmentdecember2026</guid>
+      <pubDate>Tue, 15 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>International trade in UK nations, regions and cities: 2024</title>
+      <link>https://www.ons.gov.uk/releases/internationaltradeinuknationsregionsandcities2024</link>
+      <description>Estimated value of exports and imports of goods and services for International Territory Levels 1, 2 and 3, and city regions. Includes EU and non-EU split along with data for top 20 partner countries.</description>
+      <guid>https://www.ons.gov.uk/releases/internationaltradeinuknationsregionsandcities2024</guid>
+      <pubDate>Tue, 15 Dec 2026 09:30:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Consumer price inflation, UK: November 2026 time series</title>
+      <link>https://www.ons.gov.uk/releases/consumerpriceinflationuknovember2026timeseries</link>
+      <description>Price indices percentage changes and weights for the different measures of consumer price inflation</description>
+      <guid>https://www.ons.gov.uk/releases/consumerpriceinflationuknovember2026timeseries</guid>
+      <pubDate>Wed, 16 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Producer price inflation, UK: November 2026 time series</title>
+      <link>https://www.ons.gov.uk/releases/producerpriceinflationuknovember2026timeseries</link>
+      <description>The time series dataset connected to the Producer price inflation, UK: November 2026 bulletin .</description>
+      <guid>https://www.ons.gov.uk/releases/producerpriceinflationuknovember2026timeseries</guid>
+      <pubDate>Wed, 16 Dec 2026 07:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>

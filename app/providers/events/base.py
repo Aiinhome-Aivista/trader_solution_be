@@ -65,8 +65,11 @@ def fetch_json(
     timeout: float | None = None,
     max_retries: int | None = None,
     sleep=time.sleep,
+    as_text: bool = False,
+    user_agent: str | None = None,
+    accept: str | None = None,
 ) -> tuple[object, str | None]:
-    """GET ``url`` and return ``(parsed_json, etag)``. Raises ``NotModified`` on 304, ``ProviderFetchError`` otherwise."""
+    """GET ``url`` -> ``(parsed_json, etag)``; with ``as_text`` -> ``(text, etag)`` (official HTML calendars)."""
     st = get_settings()
     host = _check_url(url, allowed_hosts)
     timeout = timeout or st.events_http_timeout_seconds
@@ -74,7 +77,7 @@ def fetch_json(
     opener = urllib.request.build_opener(_SameHostRedirect(host))
     last: ProviderFetchError | None = None
     for attempt in range(retries + 1):
-        headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+        headers = {"User-Agent": user_agent or USER_AGENT, "Accept": accept or ("text/html" if as_text else "application/json")}
         if etag:
             headers["If-None-Match"] = etag
         req = urllib.request.Request(url, headers=headers, method="GET")
@@ -85,7 +88,8 @@ def fetch_json(
                 if len(raw) > MAX_BODY_BYTES:
                     raise ProviderFetchError("response too large")
                 try:
-                    data = json.loads(raw.decode("utf-8"))
+                    decoded = raw.decode("utf-8-sig")
+                    data = decoded if as_text else json.loads(decoded)
                 except (UnicodeDecodeError, ValueError):
                     raise ProviderFetchError("invalid JSON in provider response", http_status=r.status) from None
                 return data, r.headers.get("ETag")
@@ -217,6 +221,7 @@ def reset_health() -> None:
 class EventProviderAdapter:
     """Common contract. Subclasses implement ``_pull`` and return normalised dict rows (the shape each calendar service expects)."""
 
+    complementary = True  # keyless adapters are queried alongside each other; keyed fallbacks are not
     name: str = ""
     category: str = ""  # economic | earnings | ipo
     min_interval_seconds: int = 900

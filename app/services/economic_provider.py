@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 
 from app.core.config import get_settings
 from app.providers.events.base import ProviderFetchError
+from app.providers.events.economic.central_banks import EcbCouncilCalendar, FedFomcCalendar
+from app.providers.events.economic.official_releases import BeaReleaseCalendar, CensusReleaseCalendar, OnsReleaseCalendar
 from app.providers.events.economic.showmytrades import ShowMyTradesEconomic
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -267,12 +269,25 @@ class FinnhubEconomicProvider(BaseEconomicProvider):
         return out
 
 
+def collapse_all_day(items: list[dict]) -> list[dict]:
+    """An official date-only meeting row is dropped when a timed row already covers the same decision (same country, day and
+    category 'Interest Rate Decisions'): the timed row carries the time/forecast. The official row stays in stored history."""
+    rate = "Interest Rate Decisions"
+    timed = {(i["country"], i["timestamp"] // 86400) for i in items if not i.get("allDay") and i["category"] == rate}
+    return [i for i in items if not (i.get("allDay") and i["category"] == rate and (i["country"], i["timestamp"] // 86400) in timed)]
+
+
 class EconomicCalendarProvider:
     """Orchestrates licensed economic calendar providers with fallback and deduplication."""
 
     def __init__(self) -> None:
         self.adapters: list[BaseEconomicProvider] = [
             ShowMyTradesEconomic(),  # keyless, production-approved (see docs/event-provider-verification.md)
+            FedFomcCalendar(),  # official, public domain
+            EcbCouncilCalendar(),  # official, reuse with attribution
+            OnsReleaseCalendar(),  # OGL v3 with attribution
+            CensusReleaseCalendar(),  # US federal, public domain
+            BeaReleaseCalendar(),  # US federal, public domain
             FmpEconomicProvider(),
             FinnhubEconomicProvider(),
         ]
@@ -300,16 +315,15 @@ class EconomicCalendarProvider:
         used_sources: list[str] = []
         last_err: Exception | None = None
         for adapter in configured:
+            if not getattr(adapter, "complementary", False) and collected:
+                continue  # keyed providers are only a fallback when the keyless ones returned nothing
             try:
                 rows = adapter.fetch_events(from_date, to_date)
-                used_sources.append(adapter.name)
-                collected.extend(rows)
-                if rows:
-                    break
             except EconomicProviderError as e:
                 last_err = e
                 continue
-
+            used_sources.append(adapter.name)
+            collected.extend(rows)
         if not used_sources and last_err is not None:
             raise EconomicProviderError(str(last_err))
-        return self._dedupe(collected), ", ".join(used_sources) or "Financial Modeling Prep", True
+        return collapse_all_day(self._dedupe(collected)), ", ".join(used_sources) or "Financial Modeling Prep", True

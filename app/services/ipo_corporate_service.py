@@ -51,10 +51,12 @@ _IPO_FIELDS = {  # item key -> model column
     "status": "status", "board": "board", "priceBandLow": "price_band_low", "priceBandHigh": "price_band_high",
     "issueSizeCr": "issue_size_cr", "lotSize": "lot_size", "subscriptionX": "subscription_x",
     "listingGainPct": "listing_gain_pct", "gmp": "gmp", "gmpPct": "gmp_pct", "gmpDisputed": "gmp_disputed",
-    "gmpClassification": "gmp_classification",
+    "gmpClassification": "gmp_classification", "sourceUrl": "source_url", "recordType": "record_type",
+    "pipelineStage": "pipeline_stage", "filingForm": "filing_form", "registrantId": "registrant_id",
 }
 _IPO_LIMITS = {
     "symbol": 32, "exchange": 64, "country": 64, "industry": 64, "priceRange": 64, "status": 32, "board": 16, "gmpClassification": 16,
+    "sourceUrl": 512, "recordType": 32, "pipelineStage": 32, "filingForm": 16, "registrantId": 32,
 }
 
 
@@ -71,6 +73,7 @@ def _ipo_values(r: dict) -> dict:
         open_date=_opt_date(r.get("openDate")),
         close_date=_opt_date(r.get("closeDate")),
         listing_date=_opt_date(r.get("listingDate")),
+        filing_date=_opt_date(r.get("filingDate")),
         dedupe_key=(r.get("dedupeKey") or "")[:191] or None,
         fetched_at=datetime.fromtimestamp(r["fetchedAt"], tz=UTC).replace(tzinfo=None),
     )
@@ -98,7 +101,8 @@ def persist_ipos(db: Session | None, rows: list[dict]) -> dict[str, int]:
             pid = p.get("providerEventId")
             nat = (src, vals["company_name"], vals["expected_date"])
             row = by_pid.get((src, pid)) if pid else None
-            row = row or by_nat.get(nat)
+            if row is None and not (pid and p.get("recordType") == "regulatory_filing_detected"):
+                row = by_nat.get(nat)  # filings are one row per accession number; never matched by company name
             if row is None:
                 row = IpoEvent(source=src, provider_event_id=pid, **vals)
                 db.add(row)
@@ -133,6 +137,8 @@ def _row_to_ipo(r: IpoEvent) -> dict:
         "finalPrice": r.final_price, "sharesOffered": r.shares_offered, "dealSize": r.deal_size, "issueSizeCr": r.issue_size_cr,
         "lotSize": r.lot_size, "subscriptionX": r.subscription_x, "listingGainPct": r.listing_gain_pct, "gmp": r.gmp,
         "gmpPct": r.gmp_pct, "gmpDisputed": r.gmp_disputed, "gmpClassification": r.gmp_classification, "board": r.board,
+        "sourceUrl": r.source_url, "recordType": r.record_type, "pipelineStage": r.pipeline_stage,
+        "filingForm": r.filing_form, "filingDate": d(r.filing_date), "registrantId": r.registrant_id,
         "status": r.status, "source": r.source, "fetchedAt": int(r.fetched_at.replace(tzinfo=UTC).timestamp()),
     }
 
@@ -145,11 +151,17 @@ def stored_ipos(db: Session | None) -> list[dict]:
     except SQLAlchemyError:
         db.rollback()
         return []
-    return merge_ipo_rows([_row_to_ipo(r) for r in rows])
+    items = [_row_to_ipo(r) for r in rows]
+    filings = [i for i in items if i.get("recordType") == "regulatory_filing_detected"]
+    for f in filings:
+        f["sources"] = [f["source"]]
+    return merge_ipo_rows([i for i in items if i.get("recordType") != "regulatory_filing_detected"]) + filings
 
 
 def _live_status(r: dict, today: date) -> str | None:
     """Statuses are time-dependent: recompute from the dates at read time so stored/cached rows never show 'Upcoming' for a past IPO."""
+    if r.get("recordType") == "regulatory_filing_detected":
+        return r.get("status")  # filing stage comes from the form type; dates never imply a listing
     if r.get("openDate") or r.get("listingDate"):
         st = ipo_status(r.get("openDate"), r.get("closeDate"), r.get("listingDate"), None, today)
         if st and not (st == "Upcoming" and r.get("status") == "Withdrawn"):
@@ -222,6 +234,7 @@ def get_ipo_events(
     country: str = "",
     exchange: str = "",
     status: str = "",
+    record_type: str = "",
     industry: str = "",
     from_date: str | None = None,
     to_date: str | None = None,
@@ -232,7 +245,7 @@ def get_ipo_events(
     refresh: bool = False,
 ) -> PaginatedIposResponse:
     today = datetime.now(IST).date()  # IPO coverage is India: "today" is the IST date
-    windowed = not status and not from_date and not to_date
+    windowed = not status and not from_date and not to_date and not record_type
     f_date = from_date or (today - timedelta(days=30)).isoformat()
     t_date = to_date or (today + timedelta(days=60)).isoformat()
 
@@ -263,6 +276,8 @@ def get_ipo_events(
 
     for r in raw_rows:
         r["status"] = _live_status(r, today)
+        r.setdefault("recordType", None)
+        r["recordType"] = r["recordType"] or "confirmed_ipo"
     all_items = [IpoEventItem(**{k: v for k, v in r.items() if not k.startswith("_")}) for r in raw_rows]
     countries = sorted({x.country for x in all_items if x.country})
     exchanges = sorted({x.exchange for x in all_items if x.exchange})
@@ -285,19 +300,27 @@ def get_ipo_events(
             continue
         if industry and (x.industry or "").lower() != industry.lower():
             continue
-        if from_date and (not x.expectedDate or x.expectedDate < from_date):
+        if record_type and x.recordType != record_type:
             continue
-        if to_date and (not x.expectedDate or x.expectedDate > to_date):
+        anchor = x.expectedDate or x.filingDate
+        if from_date and (not anchor or anchor < from_date):
             continue
+        if to_date and (not anchor or anchor > to_date):
+            continue
+        if windowed and x.recordType == "regulatory_filing_detected":
+            continue  # filings only appear when asked for (status / recordType)
         if windowed and (not x.expectedDate or not (f_date <= x.expectedDate <= t_date)):
             continue
         filtered.append(x)
 
-    newest_first = status.strip().lower() in ("recently listed", "historical", "listed", "closed")
+    newest_first = status.strip().lower() in (
+        "recently listed", "historical", "listed", "closed", "filed", "registration pending", "pricing announced",
+    )
     desc = sort_order.lower() == "desc" or (not sort_order and newest_first)
     keyf = {
         "companyName": lambda x: (x.companyName.lower(), x.expectedDate or ""),
         "status": lambda x: (x.status or "", x.expectedDate or ""),
+        "filingDate": lambda x: (x.filingDate or "", x.companyName.lower()),
     }.get(sort_by, lambda x: (x.expectedDate or "", x.companyName.lower()))
     filtered.sort(key=keyf, reverse=desc)
     total = len(filtered)

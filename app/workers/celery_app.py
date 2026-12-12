@@ -13,10 +13,11 @@ celery_app.conf.update(
     imports=("app.workers.news_events_tasks",),
     beat_schedule={
         "sync-market-news-5m": {"task": "events.sync_market_news", "schedule": 300.0},
-        "sync-economic-calendar-15m": {"task": "events.sync_economic_calendar", "schedule": 900.0},
+        "sync-economic-calendar-30m": {"task": "events.sync_economic_calendar", "schedule": 1800.0},
         "sync-earnings-calendar-30m": {"task": "events.sync_earnings_calendar", "schedule": 1800.0},
         "sync-dividends-calendar-60m": {"task": "events.sync_dividends_calendar", "schedule": 3600.0},
         "sync-ipos-actions-30m": {"task": "events.sync_ipos_and_actions", "schedule": 1800.0},
+        "event-coverage-60m": {"task": "events.refresh_coverage", "schedule": 3600.0},
         "event-provider-health-5m": {"task": "events.check_provider_health", "schedule": 300.0},
     },
 )

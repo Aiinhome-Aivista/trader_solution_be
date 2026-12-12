@@ -85,3 +85,16 @@ def check_provider_health() -> dict[str, str]:
         return _check(db)
     finally:
         db.close()
+
+
+@celery_app.task(name="events.refresh_coverage")
+def refresh_coverage_task() -> dict[str, int]:
+    from app.services.coverage_service import refresh_coverage
+
+    if not acquire_job_lock("refresh_coverage", ttl=600):
+        return {"status_skipped_locked": 1}
+    db = SessionLocal()
+    try:
+        return {"rows": refresh_coverage(db)}
+    finally:
+        db.close()

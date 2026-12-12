@@ -32,6 +32,8 @@ class EconomicEvent(Base):
     actual_value: Mapped[str | None] = mapped_column(String(64), nullable=True)
     unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    all_day: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # source publishes the date only, no time
+    source_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     original_timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
     event_date: Mapped[datetime] = mapped_column(DT, nullable=False)
     source: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -91,6 +93,8 @@ class DividendEvent(Base):
     declaration_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     frequency: Mapped[str | None] = mapped_column(String(32), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    dividend_type: Mapped[str | None] = mapped_column(String(32), nullable=True)  # only when the provider states it
+    source_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     source: Mapped[str] = mapped_column(String(64), nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
 
@@ -137,6 +141,12 @@ class IpoEvent(Base):
     gmp_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     gmp_disputed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     gmp_classification: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    record_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pipeline_stage: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    filing_form: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    filing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    registrant_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source: Mapped[str] = mapped_column(String(64), nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
 
@@ -182,3 +192,24 @@ class CorporateAction(Base):
     status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source: Mapped[str] = mapped_column(String(64), nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
+
+
+class EventProviderCoverage(Base):
+    """Measured (not declared) coverage: what each provider has actually stored per country/exchange."""
+
+    __tablename__ = "event_provider_coverage"
+    __table_args__ = (
+        Index("uq_event_coverage", "category", "provider", "country", "exchange", unique=True),
+        Index("ix_event_coverage_category_country", "category", "country"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    country: Mapped[str] = mapped_column(String(64), nullable=False)
+    exchange: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    record_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    earliest_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    latest_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DT, nullable=False, default=utcnow)
