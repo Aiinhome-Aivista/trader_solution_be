@@ -16,6 +16,7 @@ from app.providers.events.base import ProviderFetchError
 from app.providers.events.economic.central_banks import EcbCouncilCalendar, FedFomcCalendar
 from app.providers.events.economic.official_releases import BeaReleaseCalendar, CensusReleaseCalendar, OnsReleaseCalendar
 from app.providers.events.economic.showmytrades import ShowMyTradesEconomic
+from app.providers.events.economic.tradingview import TradingViewEconomic
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -283,6 +284,7 @@ class EconomicCalendarProvider:
     def __init__(self) -> None:
         self.adapters: list[BaseEconomicProvider] = [
             ShowMyTradesEconomic(),  # keyless, production-approved (see docs/event-provider-verification.md)
+            TradingViewEconomic(),  # keyless complementary: provides historical actuals, forecasts & India coverage
             FedFomcCalendar(),  # official, public domain
             EcbCouncilCalendar(),  # official, reuse with attribution
             OnsReleaseCalendar(),  # OGL v3 with attribution
@@ -296,13 +298,17 @@ class EconomicCalendarProvider:
         return any(a.is_configured() for a in self.adapters)
 
     def _dedupe(self, items: list[dict]) -> list[dict]:
-        seen: set[str] = set()
+        seen: dict[str, dict] = {}
         out: list[dict] = []
         for it in items:
             key = f"{it['country'].lower()}:{it['eventName'].lower()}:{it['timestamp']}"
-            if key in seen:
+            existing = seen.get(key)
+            if existing is not None:
+                for field in ("actualValue", "forecastValue", "previousValue", "unit", "description", "sourceUrl"):
+                    if not existing.get(field) and it.get(field):
+                        existing[field] = it[field]
                 continue
-            seen.add(key)
+            seen[key] = it
             out.append(it)
         return out
 
