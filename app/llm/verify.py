@@ -29,3 +29,41 @@ def unverified_numbers(text: str, facts: dict) -> list[str]:
             continue
         bad.append(raw)
     return list(dict.fromkeys(bad))
+
+
+def text_leaves(obj) -> str:
+    """Every string inside a (validated) model output, joined; this is what gets number-checked."""
+    out: list[str] = []
+
+    def walk(o):
+        if isinstance(o, str):
+            out.append(o)
+        elif isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, (list, tuple)):
+            for v in o:
+                walk(v)
+
+    walk(obj)
+    return "\n".join(out)
+
+
+def unverified_in_output(output, facts: dict) -> list[str]:
+    """Numbers anywhere in a structured model output that are not in `facts`. Numeric JSON values (not just prose) count too."""
+    nums: list[str] = []
+
+    def walk(o):
+        if isinstance(o, bool):
+            return
+        if isinstance(o, (int, float)):
+            nums.append(str(o))
+        elif isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, (list, tuple)):
+            for v in o:
+                walk(v)
+
+    walk(output)
+    return unverified_numbers(text_leaves(output) + "\n" + "\n".join(nums), facts)

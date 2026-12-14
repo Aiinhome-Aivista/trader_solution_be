@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
 
 from app.api.deps import current_user
 from app.api.v1.research import valid_symbol
@@ -8,12 +9,15 @@ from app.core.ratelimit import rate_limit
 from app.llm import LLMError, LLMUnavailable, get_llm
 from app.llm.usage import check_budget, record, tokens_used_today
 from app.models import User
+from app.models.ai import LlmUsage
+from app.schemas import ai_insights as S
 from app.schemas.ai import NarrateRequest, NarrateResponse, ScreenRequest, ScreenSpec
 from app.services import ai_research_service as narration
 from app.services import ai_screen_service as screen
 from app.services import research_service as rs
+from app.services.ai import alerts, financial, market, news, options, portfolio, strategy, technical
 
-router = APIRouter(prefix="/ai", tags=["ai"], dependencies=[Depends(rate_limit("ai", 30, 60))])
+router = APIRouter(prefix="/ai", tags=["ai"], dependencies=[Depends(rate_limit("ai", get_settings().ai_rate_limit_per_minute, 60))])
 
 
 @router.get("/status")
@@ -61,3 +65,90 @@ def research_narrate(body: NarrateRequest, user: User = Depends(current_user), d
     if result is not None:  # None = served from cache, no tokens spent
         record(db, user.id, "research_narrate", result)
     return out
+
+
+@router.get("/usage")
+def usage(user: User = Depends(current_user), db=Depends(get_db)):
+    """The caller's own AI usage today: totals against the daily budget, split by feature. Never other users' data."""
+    from app.core.database import utcnow
+    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = db.execute(select(LlmUsage.purpose, LlmUsage.provider, LlmUsage.model, func.count(), func.sum(LlmUsage.prompt_tokens),
+                             func.sum(LlmUsage.completion_tokens)).where(LlmUsage.user_id == user.id, LlmUsage.created_at >= start)
+                      .group_by(LlmUsage.purpose, LlmUsage.provider, LlmUsage.model)).all()
+    s = get_settings()
+    used = tokens_used_today(db, user.id)
+    return {
+        "date": start.strftime("%Y-%m-%d"), "tokens_today": used, "daily_budget": s.llm_daily_token_budget,
+        "remaining": max(s.llm_daily_token_budget - used, 0) if s.llm_daily_token_budget else None,
+        "by_feature": [{"feature": r[0], "provider": r[1], "model": r[2], "requests": r[3], "prompt_tokens": int(r[4] or 0),
+                        "completion_tokens": int(r[5] or 0)} for r in rows],
+    }
+
+
+# ---- AI intelligence layer: every route = auth + rate limit + budget + shared router + schema + number verification ----
+_E = S.Envelope
+
+
+@router.post("/financial/analyze", response_model=_E[S.FinancialAnalysis])
+def financial_analyze(body: S.FinancialRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return financial.analyze(db, user, body)
+
+
+@router.post("/financial/ask", response_model=_E[S.FinancialAnswer])
+def financial_ask(body: S.FinancialAskRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return financial.ask(db, user, body)
+
+
+@router.post("/news/sentiment", response_model=_E[S.NewsSentiment])
+def news_sentiment(body: S.NewsSentimentRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return news.sentiment(db, user, body)
+
+
+@router.post("/news/briefing", response_model=_E[S.NewsBriefing])
+def news_briefing(body: S.NewsBriefingRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return news.briefing(db, user, body)
+
+
+@router.post("/events/explain", response_model=_E[S.EventExplanation])
+def events_explain(body: S.EventExplainRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return news.explain_event(db, user, body)
+
+
+@router.post("/charts/explain", response_model=_E[S.TechnicalExplanation])
+def charts_explain(body: S.TechnicalRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return technical.explain(db, user, body)
+
+
+@router.post("/strategy/build", response_model=_E[S.StrategyDraft])
+def strategy_build(body: S.StrategyBuildRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return strategy.build_strategy(db, user, body)
+
+
+@router.post("/strategy/critique", response_model=_E[S.BacktestCritique])
+def strategy_critique(body: S.CritiqueRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return strategy.critique(db, user, body)
+
+
+@router.post("/options/insights", response_model=_E[S.OptionsInsights])
+def options_insights(body: S.OptionsRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return options.insights(db, user, body)
+
+
+@router.post("/market/pulse", response_model=_E[S.MarketPulse])
+def market_pulse(body: S.PulseRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return market.pulse(db, user, body)
+
+
+@router.post("/intelligence/briefing", response_model=_E[S.IntelligenceBriefing])
+def intelligence_briefing(body: S.PulseRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return market.intelligence(db, user, body)
+
+
+@router.post("/portfolio/analyze", response_model=_E[S.PortfolioAnalysis])
+def portfolio_analyze(body: S.PortfolioRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return portfolio.analyze(db, user, body)
+
+
+@router.post("/alerts/parse", response_model=_E[S.AlertDraft])
+def alerts_parse(body: S.AlertParseRequest, user: User = Depends(current_user), db=Depends(get_db)):
+    return alerts.parse(db, user, body)
