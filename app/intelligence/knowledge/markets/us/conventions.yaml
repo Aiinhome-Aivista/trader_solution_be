@@ -1,0 +1,22 @@
+metadata:
+  knowledge_id: market.us.conventions
+  version: "1.0.0"
+  category: market_conventions
+  applicable_markets: ["US"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: tx_us_conventions
+      source_type: internal_policy
+      title: "TradientX US Market Analytical Conventions"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 40
+content:
+  country: "US"
+  rules:
+    - rule_id: us_benchmark_contextual
+      statement: "Select benchmarks contextually (^GSPC for NASDAQ 100 and Dow Jones; S&P 500 has no universal primary benchmark and uses contextual/peer comparisons only when explicitly supplied or justified)."
+    - rule_id: us_gaap_reporting
+      statement: "US company financial statements follow US GAAP or SEC-filed standards in USD unless explicitly disclosed otherwise."

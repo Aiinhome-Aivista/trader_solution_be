@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: market.in.profile
+  version: "1.0.0"
+  category: market_profile
+  applicable_markets: ["IN"]
+  applicable_asset_classes: ["equities", "etfs_indices", "options", "futures"]
+  source_provenance:
+    - source_id: in_exchange_hours
+      source_type: exchange_methodology
+      title: "NSE / BSE Equity Session Reference"
+      reference: "09:15-15:30 Asia/Kolkata"
+  last_reviewed: "2026-12-15"
+  verification_status: verified_authoritative
+  priority: recommended
+  precedence_level: 40
+content:
+  country: "IN"
+  currency: "INR"
+  timezone: "Asia/Kolkata"
+  exchanges: ["NSE", "BSE"]
+  trading_hours_local: "09:15-15:30 IST (continuous session)"
+  macro_indicators: ["RBI MPC Repo Rate", "India CPI", "India WPI", "India IIP", "India GDP", "India Trade Balance"]
+  conventions:
+    - rule_id: in_currency
+      statement: "All Indian equity and index prices are denominated in INR (₹); never use USD ($) symbols for Indian instruments."
+    - rule_id: in_fiscal_year
+      statement: "Indian corporate fiscal years run April 1 to March 31 (Ind AS reporting)."

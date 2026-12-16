@@ -1,0 +1,145 @@
+example_id: sector_analysis.us_sector_canonical_consistency
+title: "Sector Rankings vs. Overview Consistency & Positive-Return Classification"
+description: >
+  Synthetic illustrative counterexample demonstrating why overview statements, themes, and
+  strongest/weakest sector rankings must consume the exact same canonical sector dataset and
+  timeframe, and why a positive-return sector cannot be described as an absolute decline.
+category: sector_analysis
+subcategory: canonical_consistency
+tags:
+  - sector_analysis
+  - canonical_data
+  - sp500
+  - synthetic_example
+polarity: counterexample
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - fin_ask
+  markets:
+    - US
+  asset_classes:
+    - equities
+  instruments:
+    - "^GSPC"
+  scenario_type: contradictory_data
+scenario:
+  summary: >
+    Synthetic S&P 500 canonical 1d sector snapshot where Technology is -1.65% (weakest) and
+    Utilities is +0.99% (strongest), contrasting with a flawed report that reverses or mixes
+    stale figures across sections.
+  universe: "S&P 500"
+  index_symbol: "^GSPC"
+  benchmark_symbol: null
+  observation_period: null
+  scenario_currency: USD
+  allow_multi_currency: false
+  observations:
+    - obs_id: tech_sector_1d
+      subject: "Technology"
+      metric: sector_return_pct
+      value: -1.65
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_canonical_sector_agg
+      tier: deterministic_calc
+      is_synthetic: true
+    - obs_id: util_sector_1d
+      subject: "Utilities"
+      metric: sector_return_pct
+      value: 0.99
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_canonical_sector_agg
+      tier: deterministic_calc
+      is_synthetic: true
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "All narrative sections must consume the same canonical sector observations and timeframe."
+expected_reasoning:
+  summary: >
+    In the canonical 1d sector dataset, Utilities led at +0.99% (positive absolute return) while
+    Technology lagged at -1.65% (negative absolute return); overview and rankings must agree.
+  reasoning_steps:
+    - step_order: 1
+      statement: "Canonical 1d sector aggregation records Utilities at +0.99% (strongest) and Technology at -1.65% (weakest)."
+      observation_refs:
+        - util_sector_1d
+        - tech_sector_1d
+      conclusion_tier: deterministic_calc
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "Utilities (+0.99%) is a positive-return sector and must not be classified as bearish or declining."
+      observation_refs:
+        - util_sector_1d
+      conclusion_tier: interpretation
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+  evidence_to_conclusion:
+    canonical_sector_ranking_1d:
+      - util_sector_1d
+      - tech_sector_1d
+  key_takeaways:
+    - "Overview, themes, and sector rankings must reference one canonical sector dataset and timeframe."
+    - "Never classify a positive-return sector as an absolute decline or place conflicting values across sections."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+negative_analysis:
+  flawed_output: >
+    Technology led the overview at +0.99% while Utilities declined 0.27%; in sector rankings,
+    Technology was the weakest sector at -1.65% and Utilities was strongest at +0.99%.
+  failure_modes:
+    - cross_section_sector_contradiction
+    - sector_name_value_swap
+  why_incorrect: >
+    The overview assigns Utilities' +0.99% gain to Technology and introduces an unverified -0.27%
+    figure, directly contradicting the canonical 1d sector rankings.
+  violated_rules:
+    - "Use one canonical sector dataset across overview, themes, and rankings."
+    - "Validate every sector percentage claim against its exact canonical sector record."
+  corrected_guidance: >
+    Use +0.99% for Utilities (strongest) and -1.65% for Technology (weakest) consistently in
+    every section.
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

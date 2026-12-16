@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: market.in.conventions
+  version: "1.0.0"
+  category: market_conventions
+  applicable_markets: ["IN"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: tx_in_conventions
+      source_type: internal_policy
+      title: "TradientX Indian Market Analytical Conventions"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 40
+content:
+  country: "IN"
+  rules:
+    - rule_id: in_bank_subgroups
+      statement: "For NIFTY Bank, analyze Private Banks and PSU Banks separately; never rely on generic multi-sector Financials rankings."
+    - rule_id: in_benchmark_contextual
+      statement: "Compare NIFTY 50 against Sensex (^BSESN), and sector/midcap indices (NIFTY Bank, NIFTY IT, NIFTY Midcap 100) against NIFTY 50 (^NSEI)."
+    - rule_id: in_no_us_spillover_without_evidence
+      statement: "Do not cite S&P 500 or US macro moves in Indian market summaries unless present in the Indian snapshot's headlines or events."
+  subgroups:
+    private_banks: ["HDFCBANK.NS", "ICICIBANK.NS", "KOTAKBANK.NS", "AXISBANK.NS", "INDUSINDBK.NS", "FEDERALBNK.NS", "IDFCFIRSTB.NS", "AUBANK.NS", "BANDHANBNK.NS"]
+    psu_banks: ["SBIN.NS", "BANKBARODA.NS", "PNB.NS", "CANBK.NS", "UNIONBANK.NS", "INDIANB.NS"]

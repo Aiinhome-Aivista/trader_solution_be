@@ -1,0 +1,26 @@
+metadata:
+  knowledge_id: methodology.return_comparison
+  version: "1.0.0"
+  category: methodology
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["ALL"]
+  source_provenance:
+    - source_id: tx_return_comparison_policy
+      source_type: internal_policy
+      title: "TradientX Return Timeframe & Comparison Standard"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: mandatory
+  precedence_level: 20
+content:
+  title: "Return Timeframes & Benchmark Comparisons"
+  rules:
+    - rule_id: rc_matching_timeframe
+      statement: "Never mix daily, weekly, and monthly returns in the same comparison; daily bars (1D) govern 7-day and 30-day reference closes."
+    - rule_id: rc_reject_implausible
+      statement: "Reject and omit historical returns that fail plausibility checks or show unadjusted split/scaling anomalies rather than clamping to zero."
+    - rule_id: rc_currency_and_timestamp
+      statement: "Skip relative benchmark calculations whenever observation timestamps skew across sessions or currencies differ."
+  prohibited_inferences:
+    - "Never treat a negative relative performance (pp) as an absolute price loss when the instrument's absolute return is positive."

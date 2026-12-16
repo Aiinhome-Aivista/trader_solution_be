@@ -1,0 +1,188 @@
+example_id: market_breadth.us_sp500_negative_breadth_divergence
+title: "S&P 500 Negative Breadth With Positive Index Return"
+description: >
+  Synthetic illustrative counterexample demonstrating how a cap-weighted index (S&P 500)
+  can post a positive daily return while declining constituents outnumber advancing
+  constituents, requiring narrow-leadership interpretation rather than broad-strength claims.
+category: market_breadth
+subcategory: breadth_divergence
+tags:
+  - market_breadth
+  - sp500
+  - narrow_leadership
+  - synthetic_example
+polarity: counterexample
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - fin_ask
+  markets:
+    - US
+  asset_classes:
+    - equities
+    - etfs_indices
+  instruments:
+    - "^GSPC"
+  scenario_type: standard
+scenario:
+  summary: >
+    Synthetic US equity session where S&P 500 (^GSPC) gains +0.42% on the day, while 312
+    constituents decline and 188 advance across 500 total constituents.
+  universe: "S&P 500"
+  index_symbol: "^GSPC"
+  benchmark_symbol: null
+  observation_period: null
+  scenario_currency: USD
+  allow_multi_currency: false
+  observations:
+    - obs_id: spx_ret_1d
+      subject: "^GSPC"
+      metric: index_return_pct
+      value: 0.42
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_market_feed
+      tier: provider_observation
+      is_synthetic: true
+      notes: "Synthetic illustrative daily index percentage return."
+    - obs_id: spx_adv_1d
+      subject: "^GSPC"
+      metric: advancers_count
+      value: 188
+      unit: count
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_breadth_engine
+      tier: deterministic_calc
+      is_synthetic: true
+    - obs_id: spx_dec_1d
+      subject: "^GSPC"
+      metric: decliners_count
+      value: 312
+      unit: count
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_breadth_engine
+      tier: deterministic_calc
+      is_synthetic: true
+    - obs_id: spx_dec_pct_1d
+      subject: "^GSPC"
+      metric: decliners_share_pct
+      value: 62.4
+      unit: "%"
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_breadth_engine
+      tier: deterministic_calc
+      is_synthetic: true
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "Do not describe advancers as dominant when decliners exceed advancers."
+expected_reasoning:
+  summary: >
+    S&P 500 (^GSPC) rose +0.42% on 1d, but market breadth was negative (312 decliners vs.
+    188 advancers; 62.4% declining), indicating narrow cap-weighted leadership rather than
+    broad market participation.
+  reasoning_steps:
+    - step_order: 1
+      statement: "Observed S&P 500 (^GSPC) 1d index return is +0.42%."
+      observation_refs:
+        - spx_ret_1d
+      conclusion_tier: provider_observation
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "Breadth counts show 312 decliners (62.4%) versus 188 advancers across 500 constituents."
+      observation_refs:
+        - spx_adv_1d
+        - spx_dec_1d
+        - spx_dec_pct_1d
+      conclusion_tier: deterministic_calc
+      causality_kind: observation
+      timeframe: "1d"
+      is_relative_performance: false
+    - step_order: 3
+      statement: "Positive index return paired with negative breadth indicates narrow leadership, not broad market strength."
+      observation_refs:
+        - spx_ret_1d
+        - spx_adv_1d
+        - spx_dec_1d
+      conclusion_tier: interpretation
+      causality_kind: observation
+      timeframe: "1d"
+      is_relative_performance: false
+  evidence_to_conclusion:
+    index_positive_1d:
+      - spx_ret_1d
+    negative_breadth_1d:
+      - spx_adv_1d
+      - spx_dec_1d
+      - spx_dec_pct_1d
+  key_takeaways:
+    - "Cap-weighted index gains can occur alongside negative constituent breadth."
+    - "Never label advancers dominant or claim broad market strength when decliners outnumber advancers."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+negative_analysis:
+  flawed_output: >
+    The S&P 500 gained 0.42% today, demonstrating broad-based market strength with advancing
+    stocks leading participation across the index.
+  failure_modes:
+    - breadth_direction_reversal
+    - unsupported_broad_participation_claim
+  why_incorrect: >
+    Decliners (312, 62.4%) exceeded advancers (188), so breadth is negative. Describing
+    participation as broad-based or advancer-led contradicts the deterministic breadth counts.
+  violated_rules:
+    - "Never describe advancers as dominant when decliners exceed advancers."
+    - "Distinguish cap-weighted index return from equal-weighted constituent breadth."
+  corrected_guidance: >
+    Report the +0.42% index gain alongside negative breadth (312 decliners vs. 188 advancers)
+    and characterize participation as narrow.
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

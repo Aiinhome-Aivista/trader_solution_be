@@ -1,0 +1,113 @@
+version: "1.0.0"
+capabilities:
+  market_pulse:
+    default_max_tokens_budget: 1200
+    required_ids:
+      - methodology.evidence_quality
+      - methodology.causality
+      - methodology.return_comparison
+      - concept.market_breadth
+      - concept.sector_analysis
+      - concept.relative_strength
+      - market.us.conventions
+      - market.in.conventions
+    optional_ids:
+      - market.us.profile
+      - market.us.indices
+      - market.in.profile
+      - market.in.indices
+      - concept.market_structure
+      - concept.volatility
+      - concept.macroeconomics
+      - asset_class.equities
+      - asset_class.etfs_indices
+      - methodology.uncertainty
+      - glossary.terminology
+  market_intel:
+    default_max_tokens_budget: 1400
+    required_ids:
+      - methodology.evidence_quality
+      - methodology.causality
+      - methodology.return_comparison
+      - concept.market_structure
+      - concept.sector_analysis
+    optional_ids:
+      - market.us.profile
+      - market.us.indices
+      - market.in.profile
+      - market.in.indices
+      - concept.volatility
+      - concept.macroeconomics
+      - asset_class.forex
+      - asset_class.commodities
+      - asset_class.bonds_rates
+      - asset_class.crypto
+      - glossary.terminology
+  options_insights:
+    default_max_tokens_budget: 1200
+    required_ids:
+      - methodology.evidence_quality
+      - methodology.uncertainty
+      - asset_class.options
+      - concept.volatility
+    optional_ids:
+      - market.us.profile
+      - market.in.profile
+      - glossary.terminology
+  fin_analyze:
+    default_max_tokens_budget: 1200
+    required_ids:
+      - methodology.evidence_quality
+      - concept.financial_ratios
+      - asset_class.equities
+    optional_ids:
+      - market.us.conventions
+      - market.in.conventions
+      - glossary.terminology
+  fin_ask:
+    default_max_tokens_budget: 1000
+    required_ids:
+      - methodology.evidence_quality
+      - concept.financial_ratios
+    optional_ids:
+      - asset_class.equities
+      - glossary.terminology
+  news_briefing:
+    default_max_tokens_budget: 1000
+    required_ids:
+      - methodology.evidence_quality
+      - methodology.causality
+      - concept.macroeconomics
+    optional_ids:
+      - market.us.profile
+      - market.in.profile
+      - glossary.terminology
+  portfolio_analyze:
+    default_max_tokens_budget: 1000
+    required_ids:
+      - methodology.evidence_quality
+      - methodology.uncertainty
+    optional_ids:
+      - asset_class.equities
+      - asset_class.etfs_indices
+      - asset_class.bonds_rates
+      - asset_class.crypto
+      - glossary.terminology
+  chart_explain:
+    default_max_tokens_budget: 900
+    required_ids:
+      - methodology.evidence_quality
+      - methodology.uncertainty
+    optional_ids:
+      - concept.volatility
+      - asset_class.equities
+      - glossary.terminology
+  strategy_build:
+    default_max_tokens_budget: 900
+    required_ids:
+      - methodology.evidence_quality
+      - methodology.uncertainty
+    optional_ids:
+      - asset_class.equities
+      - asset_class.futures
+      - glossary.terminology

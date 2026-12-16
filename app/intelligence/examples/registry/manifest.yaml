@@ -1,0 +1,52 @@
+registry_id: tradientx.financial_examples
+manifest_version: "1.1.0"
+schema_compatibility_version: "1.0.0"
+entries:
+  - example_id: benchmark_comparison.cross_timeframe_divergence
+    path: benchmark_comparison/benchmark_comparison.cross_timeframe_divergence.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: db8186c6cd5da952d244c45cf071032f3336ebbddfb9b97bc83c15f141bb4b2e
+  - example_id: data_quality.provider_conflict_and_insufficient_evidence
+    path: data_quality/data_quality.provider_conflict_and_insufficient_evidence.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: 9acf5e13b3c17c0f8faad1aa645ea653bb462c596fa0681548017c3c7ae94afa
+  - example_id: market_breadth.in_nifty50_incomplete_constituents
+    path: market_breadth/market_breadth.in_nifty50_incomplete_constituents.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: 59f812a43c7143be309a5ebf661184e191c39848d5b0b412fb7b0b264b01a8b4
+  - example_id: market_breadth.us_sp500_negative_breadth_divergence
+    path: market_breadth/market_breadth.us_sp500_negative_breadth_divergence.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: 3ff7e345204e83aff33033785123a1d9b44c7fa9548e9c32fad3a7d78408eb1a
+  - example_id: relative_strength.us_nasdaq_vs_sp500_pp_separation
+    path: relative_strength/relative_strength.us_nasdaq_vs_sp500_pp_separation.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: 8c852c8ec3f0e6c6409a5129a6bdaabfbaeee2c6cc15f3b26678a280e3168e04
+  - example_id: sector_analysis.in_nifty_bank_subgroup_separation
+    path: sector_analysis/sector_analysis.in_nifty_bank_subgroup_separation.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: e5369ab639217e031a8d560dd47394bc53f21c87f52b8a1696872359bfa0d69f
+  - example_id: sector_analysis.us_sector_canonical_consistency
+    path: sector_analysis/sector_analysis.us_sector_canonical_consistency.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: 63f08c735c2c0bca51adb466770231e714e7f6db3213ea63943833e79dcd66ef
+  - example_id: volatility_risk.us_vix_causality_discipline
+    path: volatility_risk/volatility_risk.us_vix_causality_discipline.yaml
+    expected_content_version: "1.0.0"
+    expected_lifecycle_status: draft
+    enabled: false
+    sha256: 2a6a80b76c9cbcf259bd3986f92fb2189264ae33f791a44929bebb9cde7128ed

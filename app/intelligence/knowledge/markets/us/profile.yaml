@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: market.us.profile
+  version: "1.0.0"
+  category: market_profile
+  applicable_markets: ["US"]
+  applicable_asset_classes: ["equities", "etfs_indices", "options", "futures"]
+  source_provenance:
+    - source_id: us_exchange_hours
+      source_type: exchange_methodology
+      title: "NYSE / NASDAQ Core Trading Session Reference"
+      reference: "09:30-16:00 America/New_York"
+  last_reviewed: "2026-12-15"
+  verification_status: verified_authoritative
+  priority: recommended
+  precedence_level: 40
+content:
+  country: "US"
+  currency: "USD"
+  timezone: "America/New_York"
+  exchanges: ["NYSE", "NASDAQ", "CBOE"]
+  trading_hours_local: "09:30-16:00 ET (regular session)"
+  macro_indicators: ["FOMC Rate Decision", "US CPI", "US Core PCE", "Nonfarm Payrolls", "US GDP", "ISM PMI"]
+  conventions:
+    - rule_id: us_currency
+      statement: "All US equity and index prices are denominated in USD ($); never mix INR/₹ symbols into US market narratives."
+    - rule_id: us_vix_scope
+      statement: "^VIX reflects 30-day implied volatility derived from S&P 500 index options."

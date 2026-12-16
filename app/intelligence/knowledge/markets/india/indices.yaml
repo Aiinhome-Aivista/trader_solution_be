@@ -1,0 +1,135 @@
+metadata:
+  knowledge_id: market.in.indices
+  version: "1.0.0"
+  category: market_indices
+  applicable_markets: ["IN"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: in_index_specs
+      source_type: exchange_methodology
+      title: "NSE / BSE Benchmark Index Overview"
+      reference: "NSE Indices / BSE / Yahoo Finance feed mapping"
+  last_reviewed: "2026-12-15"
+  verification_status: requires_authoritative_verification
+  priority: recommended
+  precedence_level: 40
+content:
+  country: "IN"
+  indices:
+    - canonical_id: "NIFTY50"
+      provider_symbol: "^NSEI"
+      symbol_verified: false
+      display_name: "NIFTY 50"
+      default_benchmark: "^BSESN"
+      peer_benchmarks: ["^NSMIDCP"]
+      weighting_methodology: "Free-float market capitalization weighted"
+      expected_constituent_count: 50
+      constituent_count_note: "Targets 50 large-cap NSE constituents; subject to semi-annual rebalancing and corporate-action transitions."
+      effective_date: "2026-01-01"
+      timezone: "Asia/Kolkata"
+      trading_session: "09:15-15:30 IST"
+      sector_structure: "Multi-sector Indian large-cap benchmark (Financials and IT carry major weight)"
+      analytical_considerations:
+        - "Compare NIFTY 50 (^NSEI) against Sensex (^BSESN) on synchronized IST timestamps."
+      interpretation_limitations:
+        - "Yahoo Finance ^NSEI is a delayed feed identifier, not an official NSE index dissemination code."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: nifty50_overview
+          source_type: provider_spec
+          title: "TradientX NIFTY 50 Mapping"
+          reference: "app/services/ai/market.py"
+    - canonical_id: "NIFTY_NEXT50"
+      provider_symbol: null
+      symbol_verified: false
+      display_name: "NIFTY Next 50"
+      default_benchmark: "^NSEI"
+      peer_benchmarks: ["^NSMIDCP"]
+      weighting_methodology: "Free-float market capitalization weighted"
+      expected_constituent_count: 50
+      constituent_count_note: "50 large-cap constituents outside NIFTY 50; provider index symbol is currently unverified."
+      effective_date: "2026-01-01"
+      timezone: "Asia/Kolkata"
+      trading_session: "09:15-15:30 IST"
+      sector_structure: "Multi-sector large-cap universe"
+      analytical_considerations:
+        - "Treat NIFTY Next 50 instrument mapping as unverified until supported by authoritative provider evidence."
+      interpretation_limitations:
+        - "Do not silently substitute NIFTY 50 (^NSEI) return as NIFTY Next 50's own index return."
+      verification_status: unverified
+      source_provenance:
+        - source_id: nifty_next50_unverified
+          source_type: internal_policy
+          title: "TradientX Unverified Index Mapping Notice"
+          reference: "app/services/ai/market.py"
+    - canonical_id: "NIFTY_MIDCAP100"
+      provider_symbol: "^NSMIDCP"
+      symbol_verified: false
+      display_name: "NIFTY Midcap 100"
+      default_benchmark: "^NSEI"
+      peer_benchmarks: []
+      weighting_methodology: "Free-float market capitalization weighted"
+      expected_constituent_count: 100
+      constituent_count_note: "100 mid-cap NSE constituents; dashboard sample universe covers a subset and requires coverage disclosure."
+      effective_date: "2026-01-01"
+      timezone: "Asia/Kolkata"
+      trading_session: "09:15-15:30 IST"
+      sector_structure: "Multi-sector mid-cap Indian equities"
+      analytical_considerations:
+        - "Compare NIFTY Midcap 100 against NIFTY 50 (^NSEI) to separate broad large-cap moves from mid-cap risk appetite."
+      interpretation_limitations:
+        - "Partial constituent sample coverage limits breadth generalizations."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: nifty_midcap_overview
+          source_type: provider_spec
+          title: "TradientX NIFTY Midcap 100 Mapping"
+          reference: "app/services/ai/market.py"
+    - canonical_id: "NIFTY_IT"
+      provider_symbol: "^CNXIT"
+      symbol_verified: false
+      display_name: "NIFTY IT"
+      default_benchmark: "^NSEI"
+      peer_benchmarks: []
+      weighting_methodology: "Free-float market capitalization weighted (capped)"
+      expected_constituent_count: 10
+      constituent_count_note: "Concentrated single-sector index of Indian IT services companies; constituent count is subject to NSE review."
+      effective_date: "2026-01-01"
+      timezone: "Asia/Kolkata"
+      trading_session: "09:15-15:30 IST"
+      sector_structure: "Single-sector Information Technology exporters"
+      analytical_considerations:
+        - "Evaluate NIFTY IT relative to NIFTY 50 (^NSEI) on matching daily/weekly timeframes."
+      interpretation_limitations:
+        - "Single-sector concentration means generic multi-sector rotation rankings do not apply."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: nifty_it_overview
+          source_type: provider_spec
+          title: "TradientX NIFTY IT Mapping"
+          reference: "app/services/ai/market.py"
+    - canonical_id: "NIFTY_BANK"
+      provider_symbol: "^NSEBANK"
+      symbol_verified: false
+      display_name: "NIFTY Bank"
+      default_benchmark: "^NSEI"
+      peer_benchmarks: ["^CNXFIN"]
+      weighting_methodology: "Free-float market capitalization weighted (capped)"
+      expected_constituent_count: 12
+      constituent_count_note: "12 liquid Indian banking stocks; exact membership can change during NSE semi-annual reviews."
+      effective_date: "2026-01-01"
+      timezone: "Asia/Kolkata"
+      trading_session: "09:15-15:30 IST"
+      sector_structure: "Single-sector banking universe split into Private Banks and PSU Banks"
+      analytical_considerations:
+        - "Keep Private Banks and PSU Banks as separate analytical groups; never mix bank symbols with group labels."
+        - "Compare ^NSEBANK against NIFTY 50 (^NSEI) on matching timeframes."
+      interpretation_limitations:
+        - "Never classify Financials as strongest when both Private Banks and PSU Banks have negative returns."
+        - "Never output ambiguous rankings such as 'Private Banks vs PSU Banks'."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: nifty_bank_overview
+          source_type: internal_policy
+          title: "TradientX NIFTY Bank Analytical Specification"
+          reference: "app/services/ai/market.py"

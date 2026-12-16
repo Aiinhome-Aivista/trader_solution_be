@@ -1,0 +1,171 @@
+example_id: sector_analysis.in_nifty_bank_subgroup_separation
+title: "NIFTY Bank Private vs. PSU Subgroup Separation"
+description: >
+  Synthetic illustrative counterexample demonstrating NIFTY Bank subgroup conventions:
+  Private Banks and PSU Banks must remain separate, and overall Financials cannot be called
+  strongest when both subgroups post negative returns without additional valid evidence.
+category: sector_analysis
+subcategory: nifty_bank_subgroups
+tags:
+  - sector_analysis
+  - nifty_bank
+  - india_equities
+  - synthetic_example
+polarity: counterexample
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - fin_ask
+  markets:
+    - IN
+  asset_classes:
+    - equities
+    - etfs_indices
+  instruments:
+    - "^NSEBANK"
+  scenario_type: edge_case
+scenario:
+  summary: >
+    Synthetic Indian banking session where NIFTY Bank (^NSEBANK) declines -0.52%, with Private
+    Banks at -0.35% and PSU Banks at -1.10%.
+  universe: "NIFTY Bank"
+  index_symbol: "^NSEBANK"
+  benchmark_symbol: "^NSEI"
+  observation_period: null
+  scenario_currency: INR
+  allow_multi_currency: false
+  observations:
+    - obs_id: niftybank_ret_1d
+      subject: "^NSEBANK"
+      metric: index_return_pct
+      value: -0.52
+      unit: "%"
+      currency: INR
+      timeframe: "1d"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_nse_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: private_banks_1d
+      subject: "Private Banks"
+      metric: subgroup_return_pct
+      value: -0.35
+      unit: "%"
+      currency: INR
+      timeframe: "1d"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_subgroup_agg
+      tier: deterministic_calc
+      is_synthetic: true
+    - obs_id: psu_banks_1d
+      subject: "PSU Banks"
+      metric: subgroup_return_pct
+      value: -1.10
+      unit: "%"
+      currency: INR
+      timeframe: "1d"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_subgroup_agg
+      tier: deterministic_calc
+      is_synthetic: true
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "NIFTY Bank is a banking-focused index; keep Private Banks and PSU Banks separate."
+expected_reasoning:
+  summary: >
+    NIFTY Bank declined -0.52% on 1d, with both Private Banks (-0.35%) and PSU Banks (-1.10%)
+    posting negative returns; Private Banks declined less than PSU Banks, but neither subgroup
+    showed positive absolute strength.
+  reasoning_steps:
+    - step_order: 1
+      statement: "NIFTY Bank (^NSEBANK) posted -0.52% on 1d."
+      observation_refs:
+        - niftybank_ret_1d
+      conclusion_tier: provider_observation
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "Private Banks (-0.35%) and PSU Banks (-1.10%) both declined on 1d, with PSU Banks weaker."
+      observation_refs:
+        - private_banks_1d
+        - psu_banks_1d
+      conclusion_tier: deterministic_calc
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+    - step_order: 3
+      statement: "Do not label Financials as strongest when both banking subgroups are negative and non-bank Financials are absent."
+      observation_refs:
+        - private_banks_1d
+        - psu_banks_1d
+      conclusion_tier: interpretation
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+  evidence_to_conclusion:
+    nifty_bank_subgroups_1d:
+      - private_banks_1d
+      - psu_banks_1d
+    nifty_bank_index_1d:
+      - niftybank_ret_1d
+  key_takeaways:
+    - "Keep Private Banks and PSU Banks separate in NIFTY Bank analysis."
+    - "Smaller negative return (-0.35% vs. -1.10%) is relative resilience, not absolute sector strength."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+    - "Only banking subgroups are observed; broader Financials sector is not represented."
+negative_analysis:
+  flawed_output: >
+    Financials was the strongest sector in NIFTY Bank, led by Private Banks vs PSU Banks at -0.35%.
+  failure_modes:
+    - subgroup_conflation
+    - negative_return_labeled_strongest
+  why_incorrect: >
+    Both Private Banks (-0.35%) and PSU Banks (-1.10%) declined, 'Private Banks vs PSU Banks' is
+    not a valid single sector label, and NIFTY Bank does not cover non-bank Financials.
+  violated_rules:
+    - "Keep Private Banks and PSU Banks distinct."
+    - "Do not classify Financials as strongest when both banking subgroups are negative."
+  corrected_guidance: >
+    Report Private Banks (-0.35%) and PSU Banks (-1.10%) separately and note both were negative.
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

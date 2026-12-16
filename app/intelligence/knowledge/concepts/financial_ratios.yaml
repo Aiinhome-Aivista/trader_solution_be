@@ -1,0 +1,29 @@
+metadata:
+  knowledge_id: concept.financial_ratios
+  version: "1.0.0"
+  category: financial_ratios
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["equities"]
+  source_provenance:
+    - source_id: tx_financial_ratios_policy
+      source_type: academic_standard
+      title: "Standard Financial Statement & Ratio Conventions"
+      reference: "app/services/ai/financial.py"
+  last_reviewed: "2026-12-15"
+  verification_status: verified_authoritative
+  priority: mandatory
+  precedence_level: 10
+content:
+  title: "Financial Ratios & Statement Analysis"
+  summary: "Conventions for profitability, leverage, cash flow, and period consistency."
+  rules:
+    - rule_id: fin_period_separation
+      statement: "Never mix annual and quarterly periods in the same period-over-period comparison."
+    - rule_id: fin_missing_not_zero
+      statement: "Missing line items (e.g., R&D, diluted EPS, free cash flow) must be reported as unavailable, never as zero."
+    - rule_id: fin_fcf_definition
+      statement: "Free cash flow is operating cash flow minus capital expenditures when both are reported in the same currency and period."
+    - rule_id: fin_reported_vs_derived
+      statement: "Distinguish reported GAAP/IFRS statement items from platform-derived growth or margin ratios."
+  prohibited_inferences:
+    - "Do not extrapolate a single quarterly margin or EPS surprise into a full-year forecast."

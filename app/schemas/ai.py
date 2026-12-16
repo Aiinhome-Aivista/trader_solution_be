@@ -8,10 +8,11 @@ NumericField = Literal["price", "changePct", "volumeM", "fromHigh52"]
 class ScreenRequest(BaseModel):
     question: str = Field(min_length=2, max_length=300)
     sectors: list[str] = Field(default_factory=list, max_length=40)
+    countries: list[str] = Field(default_factory=lambda: ["United States", "India"], max_length=40)
 
 
 class ScreenRule(BaseModel):
-    field: Literal["price", "changePct", "volumeM", "fromHigh52", "sector"]
+    field: Literal["price", "changePct", "volumeM", "fromHigh52", "sector", "country"]
     op: Literal[">", "<", "="]
     value: str  # numeric fields hold a number as text, the same shape the Screener page uses
 

@@ -1,0 +1,29 @@
+metadata:
+  knowledge_id: concept.market_structure
+  version: "1.0.0"
+  category: market_structure
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: tx_market_structure_policy
+      source_type: internal_policy
+      title: "TradientX Market Structure & Index Identity Policy"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 10
+content:
+  title: "Market Structure & Index Identity"
+  summary: "Rules governing index identity, weighting methodologies, constituent counts, and session alignment."
+  rules:
+    - rule_id: ms_index_identity
+      statement: "Never substitute one index for another (e.g., never substitute NASDAQ Composite for NASDAQ 100) without explicit identification."
+    - rule_id: ms_security_vs_company
+      statement: "Do not assume company count and constituent security count are identical (dual-class shares can make constituent lines exceed companies)."
+    - rule_id: ms_non_static_membership
+      statement: "Do not assume index composition or expected constituent counts are permanently fixed across rebalances or corporate actions."
+    - rule_id: ms_session_alignment
+      statement: "Compare indices only when observation timestamps and currencies match within the same session boundary."
+  prohibited_inferences:
+    - "Do not infer index weighting from equal-weighted constituent averages."

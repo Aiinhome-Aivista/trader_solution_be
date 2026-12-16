@@ -1,0 +1,29 @@
+metadata:
+  knowledge_id: concept.volatility
+  version: "1.0.0"
+  category: volatility
+  applicable_markets: ["US", "IN"]
+  applicable_asset_classes: ["equities", "options"]
+  source_provenance:
+    - source_id: tx_volatility_policy
+      source_type: internal_policy
+      title: "TradientX Volatility & VIX Interpretation Policy"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 10
+content:
+  title: "Volatility & VIX Interpretation"
+  summary: "Rules for interpreting implied volatility indices and volatility regimes without overclaiming."
+  rules:
+    - rule_id: vol_vix_direction
+      statement: "A rising VIX indicates increasing near-term implied volatility expectations; a falling VIX indicates decreasing implied volatility expectations."
+    - rule_id: vol_no_crash_inference
+      statement: "Do not describe a rising VIX as automatically indicating a market crash or panic."
+    - rule_id: vol_no_dual_theme
+      statement: "Do not place the same VIX observation in both bullish_themes and bearish_themes."
+    - rule_id: vol_require_level
+      statement: "Do not infer an absolute volatility regime from percentage change alone when the VIX level is unavailable."
+  prohibited_inferences:
+    - "Do not attribute VIX movements to specific economic or investor-fear causes without sourced evidence."

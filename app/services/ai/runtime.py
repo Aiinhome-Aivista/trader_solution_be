@@ -36,6 +36,8 @@ class OutputError(Exception):
 
 def parse_json_object(text: str) -> dict:
     raw = _FENCE.sub("", text.strip())
+    if not raw:
+        raise OutputError("empty response from model")
     try:
         v = json.loads(raw)
     except ValueError:
@@ -60,10 +62,78 @@ def _trim(o, n=12, s=1200):
     return o[:s] if isinstance(o, str) else o
 
 
+def _coerce_for_schema(raw: dict, schema: type[BaseModel]) -> dict:
+    """Normalize minor shape mismatches from local LLMs (e.g. wrapper objects, key casing, dict items in list[str])."""
+    out = dict(raw)
+    # Unwrap single outer wrapper object like {"market_pulse": {"overview": ...}} or {"result": {...}, "meta": {...}}
+    if len(out) == 1:
+        only_val = next(iter(out.values()))
+        if isinstance(only_val, dict):
+            out = dict(only_val)
+    elif isinstance(out.get("result"), dict) and any(k in out["result"] for k in schema.model_fields):
+        out = dict(out["result"])
+    # Normalize key casing/spaces (e.g. "Bullish Themes" -> "bullish_themes")
+    field_lookup = {f.lower(): f for f in schema.model_fields}
+    normalized: dict = {}
+    for k, v in out.items():
+        canon = field_lookup.get(k.strip().lower().replace(" ", "_").replace("-", "_"), k)
+        if canon not in normalized:
+            normalized[canon] = v
+    out = normalized
+    if "overview" in schema.model_fields and not out.get("overview"):
+        for alt in ("market_overview", "summary", "executive_summary"):
+            if isinstance(out.get(alt), str) and out[alt].strip():
+                out["overview"] = out[alt]
+                break
+    if "summary" in schema.model_fields and not out.get("summary") and isinstance(out.get("overview"), str):
+        out["summary"] = out["overview"]
+    if "confidence" in schema.model_fields:
+        conf_val = out.get("confidence")
+        if isinstance(conf_val, str):
+            low = conf_val.strip().lower()
+            out["confidence"] = "High" if "high" in low else ("Low" if "low" in low else "Medium")
+        elif "confidence" in out:
+            out["confidence"] = "Medium"
+
+    for name, info in schema.model_fields.items():
+        if name not in out:
+            continue
+        val = out[name]
+        ann_str = str(info.annotation)
+        if "list[str]" in ann_str or "list[typing.Annotated[str" in ann_str:
+            if val is None:
+                out[name] = []
+            elif isinstance(val, str):
+                out[name] = [val] if val.strip() else []
+            elif isinstance(val, list):
+                norm_list: list[str] = []
+                for item in val:
+                    if isinstance(item, str):
+                        if item.strip():
+                            norm_list.append(item)
+                    elif isinstance(item, dict):
+                        txt = ", ".join(f"{k}: {v}" for k, v in item.items() if v not in (None, ""))
+                        if txt:
+                            norm_list.append(txt[:1200])
+                    elif item is not None:
+                        norm_list.append(str(item)[:1200])
+                out[name] = norm_list
+        elif info.annotation is str:
+            if val is None:
+                out[name] = ""
+            elif isinstance(val, list):
+                out[name] = " ".join(str(x).strip() for x in val if x is not None and str(x).strip())
+            elif isinstance(val, dict):
+                txt = next((str(val[k]).strip() for k in ("text", "overview", "summary", "content", "narrative") if isinstance(val.get(k), str) and val[k].strip()), "")
+                out[name] = txt
+    return _trim(out)
+
+
 def _provider_error(e: LLMError) -> HTTPException:
     if isinstance(e, LLMUnavailable):
-        return HTTPException(503, "The AI provider is unavailable, rate-limited or timed out. Please try again shortly.")
+        return HTTPException(503, f"The AI provider is unavailable, rate-limited or timed out ({e}).")
     msg = str(e)
+    log.warning("ai provider error detail=%s", msg[:300])
     if "key was rejected" in msg:
         return HTTPException(502, "The AI provider rejected the server's API key. Contact the administrator.")
     if "not available from this provider" in msg:
@@ -73,7 +143,19 @@ def _provider_error(e: LLMError) -> HTTPException:
 
 def _key(purpose: str, data: dict, task: str, scope: str) -> str:
     s = get_settings()
-    blob = json.dumps({"p": purpose, "v": PROMPT_VERSION, "m": s.openrouter_model, "d": data, "t": task, "u": scope}, sort_keys=True, default=str)
+    sw = s.llm_mode.lower().strip()
+    prov = s.llm_provider.lower().strip()
+    if sw == "local" or (sw == "auto" and s.llm_api_url):
+        model_id = f"local:{s.llm_model or s.local_llm_model}"
+    elif sw == "prod":
+        model_id = f"openrouter:{s.openrouter_model}" if prov == "openrouter" else f"gemini:{s.gemini_model}"
+    elif prov == "gemini":
+        model_id = f"gemini:{s.gemini_model}"
+    elif prov == "local":
+        model_id = f"local:{s.llm_model or s.local_llm_model}"
+    else:
+        model_id = f"openrouter:{s.openrouter_model}"
+    blob = json.dumps({"p": purpose, "v": PROMPT_VERSION, "m": model_id, "d": data, "t": task, "u": scope}, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -89,7 +171,7 @@ def _confidence(declared: str | None, warnings: list[str], unverified: list[str]
 
 def run(
     db: Session,
-    user: User,
+    user: User | None,
     *,
     purpose: str,
     system: str,
@@ -110,11 +192,12 @@ def run(
 ) -> Envelope:
     s = get_settings()
     warnings = list(warnings or [])
-    scope = str(user.id) if user_scoped else ""
+    uid = user.id if user is not None else None
+    scope = str(uid) if (user_scoped and uid is not None) else ("guest" if user_scoped else "")
     key = "ai:" + _key(purpose, {"data": data, "in": user_input}, task, scope)
 
     if regenerate:  # explicit re-run: allowed, but not in a tight loop
-        cd = f"aicd:{user.id}:{key}"
+        cd = f"aicd:{uid if uid is not None else 'guest'}:{key}"
         if cache_get(cd):
             raise HTTPException(429, f"Please wait {s.ai_regenerate_cooldown_seconds} seconds before regenerating this analysis.")
         cache_set(cd, {"t": 1}, s.ai_regenerate_cooldown_seconds)
@@ -125,7 +208,7 @@ def run(
             env.meta.cached = True
             return env
 
-    check_budget(db, user.id)
+    check_budget(db, uid)
     payload = {"task": task, "data": data}
     if user_input is not None:
         payload["user_input"] = user_input
@@ -133,17 +216,58 @@ def run(
     llm = get_llm()
     out: BaseModel | None = None
     last_result = None
+    effective_max_tokens = min(max_tokens, s.llm_max_output_tokens)
     for attempt in range(2):  # the second try carries the validation error back to the model
         try:
-            last_result = llm.chat(messages, json_mode=True, temperature=0.2, max_tokens=min(max_tokens, s.llm_max_output_tokens))
+            last_result = llm.chat(messages, json_mode=True, temperature=0.2, max_tokens=effective_max_tokens)
         except LLMError as e:
             raise _provider_error(e) from None
-        record(db, user.id, purpose, last_result)  # every paid call is accounted for, valid or not
+        record(db, uid, purpose, last_result)  # every paid call is accounted for, valid or not
+        stage = "parsing"
+        parsed_raw: dict | None = None
         try:
-            out = schema.model_validate(_trim(parse_json_object(last_result.text)))
+            parsed_raw = parse_json_object(last_result.text)
+            stage = "schema_validation"
+            out = schema.model_validate(_coerce_for_schema(parsed_raw, schema))
+            if hasattr(out, "overview") and not str(getattr(out, "overview", "")).strip():
+                stage = "empty_overview"
+                raise OutputError("overview field was empty")
             break
         except (OutputError, ValidationError) as e:
-            log.warning("ai output rejected purpose=%s attempt=%d reason=%s", purpose, attempt + 1, type(e).__name__)
+            resp_text = last_result.text or ""
+            err_str = str(e)
+            if isinstance(e, ValidationError):
+                parse_cat = "schema_validation"
+                details = "; ".join(f"{'.'.join(map(str, x['loc']))} [{x['type']}]: {x['msg']}" for x in e.errors())
+            elif "empty response" in err_str:
+                parse_cat = "empty"
+                details = err_str
+            elif "no JSON object" in err_str:
+                parse_cat = "no_json_object"
+                details = err_str
+            elif "not valid JSON" in err_str or "not a JSON object" in err_str:
+                parse_cat = "invalid_json"
+                details = err_str
+            elif stage == "empty_overview":
+                parse_cat = "empty_overview"
+                details = err_str
+            else:
+                parse_cat = "output_error"
+                details = err_str
+            ov_raw_type = (
+                type(parsed_raw["overview"]).__name__
+                if isinstance(parsed_raw, dict) and "overview" in parsed_raw
+                else ("missing" if isinstance(parsed_raw, dict) else "unparsed")
+            )
+            log.warning(
+                "ai output rejected purpose=%s provider=%s model=%s attempt=%d stage=%s parse_error_category=%s "
+                "overview_raw_type=%s response_length=%d completion_tokens=%d max_tokens=%d done=%s done_reason=%s "
+                "has_open_brace=%s has_close_brace=%s error_type=%s details=%s",
+                purpose, last_result.provider, last_result.model, attempt + 1, stage, parse_cat,
+                ov_raw_type, len(resp_text), last_result.completion_tokens, effective_max_tokens,
+                last_result.done, last_result.done_reason, "{" in resp_text, "}" in resp_text,
+                type(e).__name__, details[:400],
+            )
             hint = str(e)[:300] if isinstance(e, OutputError) else "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5])
             messages += [{"role": "assistant", "content": last_result.text[:4000]},
                          {"role": "user", "content": f"Invalid ({hint}). Reply again with ONLY the JSON object in the stated shape."}]

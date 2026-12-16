@@ -1,0 +1,163 @@
+example_id: relative_strength.us_nasdaq_vs_sp500_pp_separation
+title: "Absolute Percentage Return vs. Relative Percentage-Point (pp) Underperformance"
+description: >
+  Synthetic illustrative counterexample demonstrating the distinction between absolute
+  percentage returns (%) and benchmark-relative percentage-point performance (pp), using
+  instrument_return_pct - benchmark_return_pct with explicit benchmark identity.
+category: relative_strength
+subcategory: percentage_point_comparison
+tags:
+  - relative_strength
+  - benchmark_comparison
+  - nasdaq100
+  - sp500
+  - synthetic_example
+polarity: counterexample
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - fin_ask
+  markets:
+    - US
+  asset_classes:
+    - equities
+    - etfs_indices
+  instruments:
+    - "^NDX"
+    - "^GSPC"
+  scenario_type: benchmark_mismatch
+scenario:
+  summary: >
+    Synthetic US equity session where NASDAQ 100 (^NDX) returns -1.37% on 1d while S&P 500
+    (^GSPC) returns -1.15% on 1d, yielding -0.22 percentage points (pp) relative performance.
+  universe: "NASDAQ 100"
+  index_symbol: "^NDX"
+  benchmark_symbol: "^GSPC"
+  observation_period: null
+  scenario_currency: USD
+  allow_multi_currency: false
+  observations:
+    - obs_id: ndx_abs_1d
+      subject: "^NDX"
+      metric: index_return_pct
+      value: -1.37
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_market_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: spx_abs_1d
+      subject: "^GSPC"
+      metric: index_return_pct
+      value: -1.15
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_market_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: ndx_rel_spx_pp_1d
+      subject: "^NDX"
+      metric: relative_return_pp
+      value: -0.22
+      unit: "pp"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: "^GSPC"
+      is_relative_performance: true
+      source: synthetic_relative_engine
+      tier: deterministic_calc
+      is_synthetic: true
+      notes: "-1.37% - (-1.15%) = -0.22 pp."
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "Keep absolute percentage (%) and relative percentage-point (pp) conclusions in separate steps."
+expected_reasoning:
+  summary: >
+    On 1d, NASDAQ 100 (^NDX) posted an absolute return of -1.37% vs. S&P 500 (^GSPC) at -1.15%,
+    meaning NASDAQ 100 underperformed S&P 500 by 0.22 percentage points (-0.22 pp).
+  reasoning_steps:
+    - step_order: 1
+      statement: "Absolute 1d returns were -1.37% for ^NDX and -1.15% for ^GSPC."
+      observation_refs:
+        - ndx_abs_1d
+        - spx_abs_1d
+      conclusion_tier: provider_observation
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "Relative to ^GSPC on 1d, ^NDX underperformed by 0.22 percentage points (-0.22 pp)."
+      observation_refs:
+        - ndx_rel_spx_pp_1d
+      conclusion_tier: deterministic_calc
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "pp"
+      benchmark_symbol: "^GSPC"
+      is_relative_performance: true
+  evidence_to_conclusion:
+    absolute_returns_1d:
+      - ndx_abs_1d
+      - spx_abs_1d
+    relative_performance_vs_spx_1d:
+      - ndx_rel_spx_pp_1d
+  key_takeaways:
+    - "Compute relative performance as instrument_return_pct - benchmark_return_pct in percentage points (pp)."
+    - "Never reverse underperformance/outperformance direction or mix % and pp units."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+negative_analysis:
+  flawed_output: >
+    NASDAQ 100 (-1.37%) outperformed the S&P 500 (-1.15%) by 0.22% today.
+  failure_modes:
+    - reversed_benchmark_comparison
+    - unit_conflation_pct_vs_pp
+  why_incorrect: >
+    -1.37% is lower than -1.15% (-1.37 - (-1.15) = -0.22 pp), so NASDAQ 100 underperformed S&P 500,
+    and the difference must be expressed in percentage points (pp), not %.
+  violated_rules:
+    - "relative_performance_pp = instrument_return_pct - benchmark_return_pct."
+    - "Distinguish percentage (%) from percentage points (pp)."
+  corrected_guidance: >
+    State that NASDAQ 100 underperformed S&P 500 by 0.22 percentage points (-0.22 pp) on 1d.
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

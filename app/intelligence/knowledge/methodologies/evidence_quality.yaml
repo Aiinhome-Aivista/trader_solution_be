@@ -1,0 +1,26 @@
+metadata:
+  knowledge_id: methodology.evidence_quality
+  version: "1.0.0"
+  category: methodology
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["ALL"]
+  source_provenance:
+    - source_id: tx_evidence_policy
+      source_type: internal_policy
+      title: "TradientX Evidence Quality & Grounding Standard"
+      reference: "app/llm/prompts/__init__.py & app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: mandatory
+  precedence_level: 20
+content:
+  title: "Evidence Quality & Grounding"
+  rules:
+    - rule_id: ev_facts_from_snapshot
+      statement: "Every numerical figure, symbol, date, and event claim must originate directly from the validated canonical snapshot."
+    - rule_id: ev_disclose_gaps
+      statement: "Distinguish unavailable source data from zero values and from no relevant events; never fabricate missing observations."
+    - rule_id: ev_no_personal_watchlist
+      statement: "Personal watchlist instruments must never enter Market Pulse calculations, context, or narrative."
+  prohibited_inferences:
+    - "Never claim positive news, earnings, or corporate developments without a verified headline or event record."

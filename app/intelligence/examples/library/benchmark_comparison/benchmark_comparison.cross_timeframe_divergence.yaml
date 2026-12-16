@@ -1,0 +1,133 @@
+example_id: benchmark_comparison.cross_timeframe_divergence
+title: "Legitimate Multi-Timeframe Divergence (1d Negative vs. 1m Positive)"
+description: >
+  Synthetic illustrative example demonstrating how an index can post a negative 1d return
+  alongside a positive 1m return without contradiction, provided each timeframe is reported
+  and reasoned separately without forecasting a reversal.
+category: benchmark_comparison
+subcategory: multi_timeframe_analysis
+tags:
+  - benchmark_comparison
+  - timeframe_discipline
+  - nifty50
+  - synthetic_example
+polarity: positive
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - chart_explain
+    - fin_ask
+  markets:
+    - IN
+  asset_classes:
+    - equities
+    - etfs_indices
+  instruments:
+    - "^NSEI"
+  scenario_type: edge_case
+scenario:
+  summary: >
+    Synthetic Indian equity scenario where NIFTY 50 (^NSEI) declines -0.65% over 1d while
+    remaining +3.40% over 1m.
+  universe: "NIFTY 50"
+  index_symbol: "^NSEI"
+  benchmark_symbol: null
+  observation_period: null
+  scenario_currency: INR
+  allow_multi_currency: false
+  observations:
+    - obs_id: nsei_ret_1d
+      subject: "^NSEI"
+      metric: index_return_pct
+      value: -0.65
+      unit: "%"
+      currency: INR
+      timeframe: "1d"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_nse_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: nsei_ret_1m
+      subject: "^NSEI"
+      metric: index_return_pct
+      value: 3.40
+      unit: "%"
+      currency: INR
+      timeframe: "1m"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_nse_feed
+      tier: deterministic_calc
+      is_synthetic: true
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "Keep 1d and 1m observations in separate reasoning steps and conclusions."
+expected_reasoning:
+  summary: >
+    NIFTY 50 (^NSEI) declined -0.65% on the 1d timeframe while holding a +3.40% gain over 1m;
+    this is a legitimate cross-timeframe divergence rather than a data contradiction, and does
+    not imply a guaranteed near-term bounce.
+  reasoning_steps:
+    - step_order: 1
+      statement: "On the 1d timeframe, NIFTY 50 (^NSEI) declined -0.65%."
+      observation_refs:
+        - nsei_ret_1d
+      conclusion_tier: provider_observation
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "On the 1m timeframe, NIFTY 50 (^NSEI) gained +3.40%."
+      observation_refs:
+        - nsei_ret_1m
+      conclusion_tier: deterministic_calc
+      causality_kind: observation
+      timeframe: "1m"
+      unit: "%"
+      is_relative_performance: false
+  evidence_to_conclusion:
+    daily_return_1d:
+      - nsei_ret_1d
+    monthly_return_1m:
+      - nsei_ret_1m
+  key_takeaways:
+    - "Opposite signs across 1d and 1m timeframes are legitimate horizon differences, not contradictions."
+    - "Do not infer future bounce-backs or reversals solely from cross-timeframe divergence."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+    - "No forward-looking directional prediction is supported by historical return horizons."
+negative_analysis: null
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

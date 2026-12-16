@@ -1,0 +1,32 @@
+metadata:
+  knowledge_id: glossary.terminology
+  version: "1.0.0"
+  category: glossary
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["ALL"]
+  source_provenance:
+    - source_id: tx_glossary
+      source_type: internal_policy
+      title: "TradientX Financial Terminology & Disambiguation"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: optional
+  precedence_level: 5
+content:
+  entries:
+    - term: "Percentage Point (pp)"
+      definition: "Arithmetic difference between two percentage returns (e.g., -1.37% minus -1.15% equals -0.22 pp)."
+      unit: "pp"
+      disambiguation: "Not a relative percentage ratio."
+    - term: "Traded-Value Share (weightPct)"
+      definition: "Share of total traded dollar/rupee value (price * volume) within the sampled universe."
+      unit: "%"
+      disambiguation: "Not an official market-cap index weight."
+    - term: "Put/Call Ratio (PCR)"
+      definition: "Put open interest or volume divided by call open interest or volume for the selected expiration."
+      disambiguation: "Measures concentration or activity, not whether contracts were bought or sold."
+    - term: "Implied Volatility (IV) Skew"
+      definition: "Difference between out-of-the-money/ATM put implied volatility and call implied volatility."
+      unit: "%"
+    - term: "Free Cash Flow (FCF)"
+      definition: "Operating cash flow minus capital expenditures for the same reporting period and currency."

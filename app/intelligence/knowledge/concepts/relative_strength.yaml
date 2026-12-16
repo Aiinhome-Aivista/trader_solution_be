@@ -1,0 +1,29 @@
+metadata:
+  knowledge_id: concept.relative_strength
+  version: "1.0.0"
+  category: relative_strength
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: tx_rel_strength_policy
+      source_type: internal_policy
+      title: "TradientX Absolute vs Relative Performance Policy"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: mandatory
+  precedence_level: 10
+content:
+  title: "Absolute Return vs. Relative Performance"
+  summary: "Strict separation between absolute percentage return and benchmark-relative percentage-point difference."
+  rules:
+    - rule_id: rs_pp_formula
+      statement: "Relative performance is instrument_return_pct minus benchmark_return_pct, expressed in percentage points (pp)."
+    - rule_id: rs_resilience_vs_gain
+      statement: "A negative absolute return with positive relative_performance_pp is relative resilience, never positive absolute performance."
+    - rule_id: rs_negative_rel_vs_loss
+      statement: "A positive absolute return with negative relative_performance_pp is an absolute gain that lagged the benchmark, never an absolute loss."
+    - rule_id: rs_require_benchmark
+      statement: "Never claim outperformance or underperformance unless a matching-timeframe, matching-currency benchmark calculation exists."
+  prohibited_inferences:
+    - "Do not reverse benchmark comparisons (e.g., claiming A outperformed B when A - B < 0)."

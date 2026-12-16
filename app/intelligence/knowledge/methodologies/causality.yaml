@@ -1,0 +1,26 @@
+metadata:
+  knowledge_id: methodology.causality
+  version: "1.0.0"
+  category: methodology
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["ALL"]
+  source_provenance:
+    - source_id: tx_causality_policy
+      source_type: internal_policy
+      title: "TradientX Causality & Non-Prediction Standard"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: mandatory
+  precedence_level: 20
+content:
+  title: "Causality & Non-Prediction Rules"
+  rules:
+    - rule_id: cau_no_unsupported_cause
+      statement: "Do not assert that inflation, economic uncertainty, oil, Bitcoin, or geopolitical tensions caused a move unless supported by sourced evidence in the snapshot."
+    - rule_id: cau_descriptive_only
+      statement: "Analysis is strictly descriptive; do not issue forward-looking directional predictions (e.g., likely to recover, bounce back, or reverse)."
+    - rule_id: cau_no_sentiment_from_price
+      statement: "Do not infer investor fear or macro concerns from price or VIX movement alone."
+  prohibited_inferences:
+    - "Never infer causation from timing correlation alone."

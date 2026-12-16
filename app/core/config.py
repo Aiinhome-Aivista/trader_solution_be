@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     #   "openrouter" (default) | "gemini" | "local"  -> exactly that provider (plus LLM_FALLBACK_PROVIDERS, if set)
     #   "auto" -> legacy behaviour: every configured provider in order OpenRouter, Gemini, local.
     # There is never a silent switch to another model: fallbacks happen only when named in LLM_FALLBACK_PROVIDERS.
+    llm_mode: str = "auto"  # "local" | "prod" | "auto" (switch between local server and prod cloud LLM)
     llm_provider: str = "openrouter"
     llm_fallback_providers: str = ""  # comma-separated subset of: openrouter, gemini, local
     openrouter_api_key: SecretStr | None = None
@@ -35,9 +36,11 @@ class Settings(BaseSettings):
     openrouter_app_name: str = "TradersSolution"  # sent as X-Title
     gemini_api_key: SecretStr | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
     local_llm_base_url: str = "http://localhost:11434/v1"  # Ollama default
     local_llm_model: str = "llama3.1:8b"
+    llm_api_url: str | None = None  # optional override (supports OpenAI-compat /v1 or Ollama /api/generate)
+    llm_model: str | None = None
     llm_timeout_seconds: float = Field(60.0, validation_alias=AliasChoices("LLM_TIMEOUT", "LLM_TIMEOUT_SECONDS"))
     llm_max_retries: int = Field(2, ge=0, le=5)  # retries of transient failures (timeout/429/5xx) per provider
     llm_max_output_tokens: int = Field(2048, ge=64, le=16384)  # hard ceiling for any single completion

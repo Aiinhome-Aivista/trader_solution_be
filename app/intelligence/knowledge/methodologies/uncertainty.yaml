@@ -1,0 +1,26 @@
+metadata:
+  knowledge_id: methodology.uncertainty
+  version: "1.0.0"
+  category: methodology
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["ALL"]
+  source_provenance:
+    - source_id: tx_uncertainty_policy
+      source_type: internal_policy
+      title: "TradientX Uncertainty & Deterministic Confidence Standard"
+      reference: "app/services/ai/market.py & app/services/ai/options.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 20
+content:
+  title: "Uncertainty & Confidence Governance"
+  rules:
+    - rule_id: unc_deterministic_confidence
+      statement: "Final confidence (High, Medium, Low) is computed deterministically in Python from data quality, coverage, and validation results—never by the LLM."
+    - rule_id: unc_neutral_when_insufficient
+      statement: "Use neutral, inconclusive phrasing whenever evidence is incomplete, conflicting, or lacks directional trade context."
+    - rule_id: unc_no_high_with_defects
+      statement: "High confidence is prohibited whenever index identity, breadth, return plausibility, or post-generation validation fails."
+  prohibited_inferences:
+    - "Do not hide stale feeds or partial coverage behind confident prose."

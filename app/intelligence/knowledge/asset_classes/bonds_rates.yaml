@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: asset_class.bonds_rates
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["bonds_rates"]
+  source_provenance:
+    - source_id: tx_ac_bonds_rates
+      source_type: academic_standard
+      title: "Fixed Income & Interest Rates Conventions"
+  last_reviewed: "2026-12-15"
+  verification_status: verified_authoritative
+  priority: recommended
+  precedence_level: 30
+content:
+  asset_class_id: bonds_rates
+  display_name: "Bonds & Interest Rates"
+  pricing_conventions:
+    - "Bond yields move inversely to bond prices; yield changes are measured in basis points or percentage points."
+  liquidity_measures:
+    - "Treasury auction bid-to-cover, high yield, tail, and dealer/indirect allotments."
+  key_risks:
+    - "Duration/rate sensitivity, inflation surprises, and central-bank policy shifts."
+  missing_data_rules:
+    - "Group sub-metrics of one Treasury auction release together while preserving individual measurements."
+  prohibited_inferences:
+    - "Do not infer equity sector direction solely from a single-day yield move without supporting evidence."

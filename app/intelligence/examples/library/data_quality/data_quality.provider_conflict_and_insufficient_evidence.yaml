@@ -1,0 +1,166 @@
+example_id: data_quality.provider_conflict_and_insufficient_evidence
+title: "Conflicting Provider Quotes & Stale Data Yielding Insufficient Evidence"
+description: >
+  Synthetic illustrative counterexample demonstrating how conflicting provider observations
+  or stale timestamps must be preserved and disclosed as insufficient evidence rather than
+  arbitrarily selecting one provider's figure.
+category: data_quality
+subcategory: provider_conflict
+tags:
+  - data_quality
+  - provider_conflict
+  - insufficient_evidence
+  - stale_data
+  - synthetic_example
+polarity: counterexample
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - fin_analyze
+    - fin_ask
+  markets:
+    - GLOBAL
+  asset_classes:
+    - equities
+    - etfs_indices
+  instruments:
+    - "SYNTH_IDX"
+  scenario_type: contradictory_data
+scenario:
+  summary: >
+    Synthetic multi-provider quote check for SYNTH_IDX where Provider A reports +1.25% (fresh)
+    and Provider B reports -0.40% (stale timestamp), leaving consensus return unresolved.
+  universe: "Synthetic Multi-Provider Index"
+  index_symbol: "SYNTH_IDX"
+  benchmark_symbol: null
+  observation_period: null
+  scenario_currency: USD
+  allow_multi_currency: false
+  observations:
+    - obs_id: provider_a_ret_1d
+      subject: "SYNTH_IDX"
+      metric: index_return_pct
+      value: 1.25
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_provider_a
+      tier: provider_observation
+      is_synthetic: true
+      notes: "Fresh synthetic provider quote."
+    - obs_id: provider_b_ret_1d
+      subject: "SYNTH_IDX"
+      metric: index_return_pct
+      value: -0.40
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-14T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_provider_b
+      tier: provider_observation
+      is_synthetic: true
+      notes: "Stale synthetic provider quote from prior session."
+    - obs_id: consensus_ret_1d
+      subject: "SYNTH_IDX"
+      metric: verified_index_return_pct
+      value: null
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: null
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_contradiction_engine
+      tier: unknown
+      is_synthetic: true
+      notes: "Unresolved due to provider conflict and timestamp mismatch."
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "Do not select a preferred provider arbitrarily when observations conflict."
+expected_reasoning:
+  summary: >
+    Provider A (+1.25% at 2026-12-15T21:00Z) and Provider B (-0.40% at 2026-12-14T21:00Z)
+    conflict with mismatched timestamps; verified return is unknown (insufficient evidence).
+  reasoning_steps:
+    - step_order: 1
+      statement: "Provider A reports +1.25% while Provider B reports -0.40% with a 24-hour older timestamp."
+      observation_refs:
+        - provider_a_ret_1d
+        - provider_b_ret_1d
+      conclusion_tier: provider_observation
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "Without independent reconciliation, verified 1d return remains unknown due to insufficient consistent evidence."
+      observation_refs:
+        - consensus_ret_1d
+      conclusion_tier: unknown
+      causality_kind: observation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+  evidence_to_conclusion:
+    conflicting_provider_quotes_1d:
+      - provider_a_ret_1d
+      - provider_b_ret_1d
+    consensus_unresolved_1d:
+      - consensus_ret_1d
+  key_takeaways:
+    - "Preserve conflicting provider observations and surface timestamp mismatches explicitly."
+    - "Return insufficient_evidence/unknown rather than picking one provider arbitrarily."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+    - "Provider conflict and stale timestamp prevent a verified return conclusion."
+negative_analysis:
+  flawed_output: >
+    SYNTH_IDX gained 1.25% today, confirming strong upward momentum.
+  failure_modes:
+    - silent_provider_preference
+    - ignored_contradiction_and_staleness
+  why_incorrect: >
+    Selecting Provider A's +1.25% without disclosing Provider B's conflicting -0.40% quote and
+    timestamp mismatch hides a material data-quality failure.
+  violated_rules:
+    - "Never use conflicting observations to state an unqualified factual conclusion."
+    - "Disclose provider disagreements and stale timestamps."
+  corrected_guidance: >
+    Report both provider observations with their timestamps and conclude insufficient consistent
+    evidence for a verified return.
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

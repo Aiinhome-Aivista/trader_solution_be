@@ -31,6 +31,22 @@ def current_user(
     return user
 
 
+def optional_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Temporarily allow guest access when login is disabled."""
+    if creds is None:
+        return None
+    try:
+        payload = decode_access_token(creds.credentials)
+        user_id = int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+    user = UserRepository(db).get(user_id)
+    return user if (user is not None and user.is_active) else None
+
+
 def require_role(*names: str) -> Callable[[User], User]:
     def dep(user: User = Depends(current_user)) -> User:
         if not set(names) & set(user.role_names):

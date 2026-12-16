@@ -1,0 +1,28 @@
+metadata:
+  knowledge_id: asset_class.options
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["US", "IN"]
+  applicable_asset_classes: ["options"]
+  source_provenance:
+    - source_id: tx_ac_options
+      source_type: internal_policy
+      title: "TradientX Options Analytics Knowledge Module"
+      reference: "app/services/ai/options.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: mandatory
+  precedence_level: 30
+content:
+  asset_class_id: options
+  display_name: "Options"
+  pricing_conventions:
+    - "Distinguish calendar days vs. trading days to expiration; compute ATM strike and IV skew strictly from validated chain contracts."
+  liquidity_measures:
+    - "Bid/ask spread, missing bid/ask percentage, volume, and open interest."
+  key_risks:
+    - "Wide bid/ask spreads, stale quotes, gamma/expiration pin risk, and missing IV data."
+  missing_data_rules:
+    - "Never treat missing bid, ask, IV, or OI as zero; downgrade confidence when missing bid/ask or IV percentage is high."
+  prohibited_inferences:
+    - "Never classify PCR > 1 as automatically bullish or PCR < 1 as automatically bearish; volume alone does not show buy vs. sell direction."

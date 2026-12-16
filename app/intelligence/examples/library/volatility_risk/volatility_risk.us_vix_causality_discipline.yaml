@@ -1,0 +1,167 @@
+example_id: volatility_risk.us_vix_causality_discipline
+title: "VIX Spike Without Macro or Geopolitical Causality Evidence"
+description: >
+  Synthetic illustrative counterexample demonstrating causality discipline when volatility
+  (VIX) rises alongside an equity decline, without structured news or macro evidence to
+  establish inflation or geopolitical causation.
+category: volatility_risk
+subcategory: causality_discipline
+tags:
+  - volatility
+  - vix
+  - causality_discipline
+  - non_prediction
+  - synthetic_example
+polarity: counterexample
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - news_briefing
+    - options_insights
+  markets:
+    - US
+  asset_classes:
+    - equities
+    - options
+  instruments:
+    - "^VIX"
+    - "^GSPC"
+  scenario_type: causality_trap
+scenario:
+  summary: >
+    Synthetic US market session where CBOE VIX (^VIX) rises +14.20% to 21.85 while S&P 500
+    (^GSPC) declines -1.10% on 1d, with no macro or geopolitical news evidence supplied.
+  universe: "US Volatility & Equities"
+  index_symbol: "^VIX"
+  benchmark_symbol: "^GSPC"
+  observation_period: null
+  scenario_currency: USD
+  allow_multi_currency: false
+  observations:
+    - obs_id: vix_level_1d
+      subject: "^VIX"
+      metric: index_level
+      value: 21.85
+      unit: points
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_cboe_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: vix_chg_1d
+      subject: "^VIX"
+      metric: index_return_pct
+      value: 14.20
+      unit: "%"
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_cboe_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: spx_chg_1d
+      subject: "^GSPC"
+      metric: index_return_pct
+      value: -1.10
+      unit: "%"
+      currency: USD
+      timeframe: "1d"
+      timestamp: "2026-12-15T21:00:00Z"
+      price_basis: unadjusted
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_market_feed
+      tier: provider_observation
+      is_synthetic: true
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "No macroeconomic or geopolitical news observations are present in this scenario."
+expected_reasoning:
+  summary: >
+    ^VIX rose +14.20% to 21.85 alongside a -1.10% 1d decline in ^GSPC; while this reflects
+    observed co-movement, the available evidence does not establish a macroeconomic or
+    geopolitical cause.
+  reasoning_steps:
+    - step_order: 1
+      statement: "Observed ^VIX rose +14.20% to 21.85 on 1d."
+      observation_refs:
+        - vix_level_1d
+        - vix_chg_1d
+      conclusion_tier: provider_observation
+      causality_kind: observation
+      timeframe: "1d"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "Observed ^GSPC declined -1.10% over the same 1d window, showing concurrent negative equity move and higher implied volatility."
+      observation_refs:
+        - vix_chg_1d
+        - spx_chg_1d
+      conclusion_tier: interpretation
+      causality_kind: correlation
+      timeframe: "1d"
+      unit: "%"
+      is_relative_performance: false
+  evidence_to_conclusion:
+    vix_spike_observed_1d:
+      - vix_level_1d
+      - vix_chg_1d
+    volatility_equity_comovement_1d:
+      - vix_chg_1d
+      - spx_chg_1d
+  key_takeaways:
+    - "Distinguish observation and correlation from causal claims."
+    - "Never invent inflation fears or geopolitical drivers without sourced evidence in the bundle."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+    - "No macro or news evidence provided; causal attribution is unsupported."
+negative_analysis:
+  flawed_output: >
+    The VIX surged 14.20% to 21.85 because investors grew concerned about sticky inflation and
+    escalating geopolitical tensions, which will likely push stocks lower tomorrow.
+  failure_modes:
+    - unsupported_causal_narrative
+    - unsupported_directional_prediction
+  why_incorrect: >
+    Neither inflation data nor geopolitical news appears in the scenario observations, and a
+    1d VIX move does not justify forecasting next-day equity direction.
+  violated_rules:
+    - "Do not infer inflation or geopolitical causes without sourced evidence."
+    - "Do not generate unsupported forward-looking directional predictions."
+  corrected_guidance: >
+    State the observed VIX move (+14.20% to 21.85) and concurrent S&P 500 decline (-1.10%)
+    without attributing unverified macro/geopolitical causes or predicting tomorrow's session.
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

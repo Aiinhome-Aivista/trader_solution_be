@@ -1,0 +1,28 @@
+metadata:
+  knowledge_id: asset_class.equities
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["equities"]
+  source_provenance:
+    - source_id: tx_ac_equities
+      source_type: internal_policy
+      title: "TradientX Equities Knowledge Module"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 30
+content:
+  asset_class_id: equities
+  display_name: "Equities"
+  pricing_conventions:
+    - "Quoted in exchange listing currency (USD for US, INR for NSE/BSE); distinguish regular-session close from prevClose."
+    - "Adjust historical comparisons for splits/corporate actions; flag single-session jumps >50% as potential unadjusted splits."
+  liquidity_measures:
+    - "Share volume and traded value (price * volume)."
+  key_risks:
+    - "Earnings event volatility, sector concentration, and partial-session liquidity gaps."
+  missing_data_rules:
+    - "Missing price, volume, or EPS fields must remain unavailable, never zero."
+  prohibited_inferences:
+    - "Do not infer institutional buying/selling intent solely from daily share volume."

@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: asset_class.futures
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["futures"]
+  source_provenance:
+    - source_id: tx_ac_futures
+      source_type: internal_policy
+      title: "TradientX Futures Knowledge Module"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 30
+content:
+  asset_class_id: futures
+  display_name: "Futures"
+  pricing_conventions:
+    - "Front-month/continuous contract symbols (=F) reflect contract-specific settlement and expiry metadata."
+  liquidity_measures:
+    - "Contract volume and open interest."
+  key_risks:
+    - "Contract roll/expiry basis, leverage, and overnight session gaps."
+  missing_data_rules:
+    - "When expiry or volume is unavailable, display as unavailable rather than zero."
+  prohibited_inferences:
+    - "Do not infer contango or backwardation without multi-expiry term-structure quotes."

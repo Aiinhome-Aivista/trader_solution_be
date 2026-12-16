@@ -1,0 +1,29 @@
+metadata:
+  knowledge_id: concept.market_breadth
+  version: "1.0.0"
+  category: market_breadth
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: tx_breadth_policy
+      source_type: internal_policy
+      title: "TradientX Deterministic Breadth & Coverage Policy"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: mandatory
+  precedence_level: 10
+content:
+  title: "Market Breadth & Participation"
+  summary: "Rules for interpreting advancers, decliners, unchanged counts, and constituent coverage."
+  rules:
+    - rule_id: mb_direction_from_counts
+      statement: "Breadth direction is strictly determined by advancers vs. decliners counts; never claim advancers dominate when decliners exceed advancers."
+    - rule_id: mb_missing_not_unchanged
+      statement: "Missing constituent observations must never be treated as unchanged or zero-return stocks."
+    - rule_id: mb_coverage_disclosure
+      statement: "Always disclose partial constituent coverage when coverage_pct < 100; never claim full-market breadth from a sample."
+    - rule_id: mb_no_single_day_reversal
+      statement: "A single-session breadth observation cannot establish a market reversal or turnaround without historical comparison."
+  prohibited_inferences:
+    - "Do not describe weak breadth as evidence of improvement without historical breadth data."

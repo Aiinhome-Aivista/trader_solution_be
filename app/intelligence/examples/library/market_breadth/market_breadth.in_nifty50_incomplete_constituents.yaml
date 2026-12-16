@@ -1,0 +1,172 @@
+example_id: market_breadth.in_nifty50_incomplete_constituents
+title: "NIFTY 50 Breadth With Missing Constituent Coverage"
+description: >
+  Synthetic illustrative example demonstrating how incomplete constituent coverage in NIFTY 50
+  must be represented with null/unknown observations rather than coerced to zero, preventing
+  definitive breadth conclusions.
+category: market_breadth
+subcategory: incomplete_coverage
+tags:
+  - market_breadth
+  - nifty50
+  - missing_data
+  - synthetic_example
+polarity: positive
+applicability:
+  capabilities:
+    - market_pulse
+    - market_intel
+    - fin_ask
+  markets:
+    - IN
+  asset_classes:
+    - equities
+    - etfs_indices
+  instruments:
+    - "^NSEI"
+  scenario_type: missing_data
+scenario:
+  summary: >
+    Synthetic Indian equity session for NIFTY 50 (^NSEI) where only 38 of 50 expected
+    constituents have valid quotes and 12 constituents are missing.
+  universe: "NIFTY 50"
+  index_symbol: "^NSEI"
+  benchmark_symbol: null
+  observation_period: null
+  scenario_currency: INR
+  allow_multi_currency: false
+  observations:
+    - obs_id: nifty_observed_adv_1d
+      subject: "^NSEI"
+      metric: observed_advancers_count
+      value: 22
+      unit: count
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_nse_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: nifty_observed_dec_1d
+      subject: "^NSEI"
+      metric: observed_decliners_count
+      value: 16
+      unit: count
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_nse_feed
+      tier: provider_observation
+      is_synthetic: true
+    - obs_id: nifty_missing_breadth_1d
+      subject: "^NSEI"
+      metric: full_universe_net_breadth
+      value: null
+      unit: count
+      currency: null
+      timeframe: "1d"
+      timestamp: null
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_nse_feed
+      tier: unknown
+      is_synthetic: true
+      notes: "12 of 50 constituents unavailable; full-index net breadth cannot be computed."
+    - obs_id: nifty_coverage_pct_1d
+      subject: "^NSEI"
+      metric: constituent_coverage_pct
+      value: 76.0
+      unit: "%"
+      currency: null
+      timeframe: "1d"
+      timestamp: "2026-12-15T10:00:00Z"
+      price_basis: unknown
+      benchmark_symbol: null
+      is_relative_performance: false
+      source: synthetic_breadth_engine
+      tier: deterministic_calc
+      is_synthetic: true
+  context_notes:
+    - "Synthetic scenario created strictly for instructional reasoning."
+    - "Missing constituent values must remain null/unknown and never be treated as 0."
+expected_reasoning:
+  summary: >
+    Among the 38 observed NIFTY 50 constituents (76.0% coverage), 22 advanced and 16 declined;
+    however, because 12 constituents are missing (unknown), definitive full-index breadth
+    cannot be established.
+  reasoning_steps:
+    - step_order: 1
+      statement: "Observed constituent coverage is 76.0% (22 advancers, 16 decliners among 38 reported stocks)."
+      observation_refs:
+        - nifty_observed_adv_1d
+        - nifty_observed_dec_1d
+        - nifty_coverage_pct_1d
+      conclusion_tier: deterministic_calc
+      causality_kind: observation
+      timeframe: "1d"
+      is_relative_performance: false
+    - step_order: 2
+      statement: "Full-universe net breadth is unknown because 12 constituents are missing and cannot be assumed flat or zero."
+      observation_refs:
+        - nifty_missing_breadth_1d
+      conclusion_tier: unknown
+      causality_kind: observation
+      timeframe: "1d"
+      is_relative_performance: false
+    - step_order: 3
+      statement: "Limit breadth interpretation to observed constituents and downgrade confidence due to 24.0% missing coverage."
+      observation_refs:
+        - nifty_coverage_pct_1d
+        - nifty_missing_breadth_1d
+      conclusion_tier: interpretation
+      causality_kind: observation
+      timeframe: "1d"
+      is_relative_performance: false
+  evidence_to_conclusion:
+    observed_subset_counts_1d:
+      - nifty_observed_adv_1d
+      - nifty_observed_dec_1d
+      - nifty_coverage_pct_1d
+    full_universe_breadth_unknown_1d:
+      - nifty_missing_breadth_1d
+  key_takeaways:
+    - "Represent missing market observations as null/unknown, never as zero."
+    - "Incomplete constituent coverage precludes definitive full-index breadth conclusions."
+  disclosures:
+    - "Synthetic illustrative scenario; not live market data."
+    - "12 of 50 NIFTY 50 constituents missing; full-index breadth is unverified."
+negative_analysis: null
+provenance:
+  scenario_origin: synthetic
+  authorship_type: expert_authored
+  verification_status: synthetic_unverified
+  author: tradientx_intelligence_team
+  source_references: []
+  reviewer: null
+  review_notes: null
+  reviewed_at: null
+  approved_at: null
+  quality_criteria_met: false
+governance:
+  schema_version: "1.0.0"
+  content_version: "1.0.0"
+  lifecycle_status: draft
+  created_at: "2026-12-16T08:00:00Z"
+  updated_at: null
+  deprecation_reason: null
+  quality_criteria:
+    - financial_correctness
+    - numerical_unit_consistency
+    - evidence_traceability
+    - timeframe_discipline
+    - identity_isolation
+    - uncertainty_and_missing_data
+    - causality_and_non_prediction
+    - cross_capability_reusability

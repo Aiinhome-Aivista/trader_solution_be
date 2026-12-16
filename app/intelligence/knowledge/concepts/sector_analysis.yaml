@@ -1,0 +1,29 @@
+metadata:
+  knowledge_id: concept.sector_analysis
+  version: "1.0.0"
+  category: sector_analysis
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: tx_sector_policy
+      source_type: internal_policy
+      title: "TradientX Canonical Sector Consistency Policy"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: mandatory
+  precedence_level: 10
+content:
+  title: "Sector Analysis & Rotation"
+  summary: "Rules for canonical sector returns, rankings, and weighting methodology."
+  rules:
+    - rule_id: sa_single_canonical_source
+      statement: "Overview, themes, and strongest/weakest rankings must consume identical canonical sector returns and timestamps."
+    - rule_id: sa_ranking_order
+      statement: "Strongest sectors are sorted descending by positive absolute return; weakest sectors are sorted ascending by negative absolute return."
+    - rule_id: sa_traded_value_weight
+      statement: "Traded-value share (weightPct) is not an index market-cap weight and must not be described as actual index contribution."
+    - rule_id: sa_coverage_unknown
+      statement: "When expected sector constituent counts are unavailable, treat sector coverage as unknown rather than dividing by total index count."
+  prohibited_inferences:
+    - "Never classify a negative-return sector as positive absolute performance or a positive-return sector as bearish."

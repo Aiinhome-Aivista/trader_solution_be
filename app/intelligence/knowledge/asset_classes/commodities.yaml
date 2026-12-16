@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: asset_class.commodities
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["commodities"]
+  source_provenance:
+    - source_id: tx_ac_commodities
+      source_type: internal_policy
+      title: "TradientX Commodities Knowledge Module"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 30
+content:
+  asset_class_id: commodities
+  display_name: "Commodities"
+  pricing_conventions:
+    - "Spot-proxy futures (e.g., CL=F WTI Crude, GC=F Gold) are quoted in USD per contract unit."
+  liquidity_measures:
+    - "Futures contract volume and open interest."
+  key_risks:
+    - "Supply shocks, inventory reports, USD strength, and geopolitical disruptions."
+  missing_data_rules:
+    - "Omit commodity commentary when cross-asset quotes are unavailable."
+  prohibited_inferences:
+    - "Do not attribute Energy equity moves to oil or geopolitical tension unless supported by sourced headlines or quotes."

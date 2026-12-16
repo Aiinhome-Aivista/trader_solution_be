@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: asset_class.forex
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["forex"]
+  source_provenance:
+    - source_id: tx_ac_forex
+      source_type: internal_policy
+      title: "TradientX Forex Knowledge Module"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 30
+content:
+  asset_class_id: forex
+  display_name: "Foreign Exchange (Forex)"
+  pricing_conventions:
+    - "Quoted as Base/Quote (e.g., EUR/USD = USD per 1 EUR); a rising pair indicates base currency appreciation vs. quote."
+  liquidity_measures:
+    - "Bid/ask spread (pips) across 24-hour OTC sessions."
+  key_risks:
+    - "Central bank rate surprises, inflation releases, and thin rollover-window liquidity."
+  missing_data_rules:
+    - "When bid/ask spread is unavailable, omit liquidity claims."
+  prohibited_inferences:
+    - "Do not compare FX percentage moves directly to equity index returns as a causal driver without evidence."

@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: asset_class.crypto
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["crypto"]
+  source_provenance:
+    - source_id: tx_ac_crypto
+      source_type: internal_policy
+      title: "TradientX Cryptocurrency Knowledge Module"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 30
+content:
+  asset_class_id: crypto
+  display_name: "Cryptocurrencies"
+  pricing_conventions:
+    - "Trades 24/7 continuously; 24h percentage change has no traditional equity market-close boundary."
+  liquidity_measures:
+    - "24h trading volume and market capitalization across spot venues."
+  key_risks:
+    - "Extreme volatility, weekend liquidity gaps, and venue fragmentation."
+  missing_data_rules:
+    - "Never invent market cap or volume when upstream provider fields are null."
+  prohibited_inferences:
+    - "Never claim Bitcoin or cryptocurrency moves caused equity sector movements unless supported by sourced headlines."

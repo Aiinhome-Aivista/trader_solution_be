@@ -1,0 +1,27 @@
+metadata:
+  knowledge_id: asset_class.etfs_indices
+  version: "1.0.0"
+  category: asset_class
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["etfs_indices"]
+  source_provenance:
+    - source_id: tx_ac_etfs_indices
+      source_type: internal_policy
+      title: "TradientX ETFs & Indices Knowledge Module"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 30
+content:
+  asset_class_id: etfs_indices
+  display_name: "ETFs & Indices"
+  pricing_conventions:
+    - "Indices track underlying baskets using cap, modified-cap, or price weighting; ETFs trade at market price with expense ratio and AUM."
+  liquidity_measures:
+    - "AUM, trading volume, and underlying constituent coverage."
+  key_risks:
+    - "Tracking error, sector concentration, and stale NAV vs. live price."
+  missing_data_rules:
+    - "Never infer index constituent weights from traded-value shares."
+  prohibited_inferences:
+    - "Do not treat an ETF (e.g., bond CLO ETF) as an equity index constituent."

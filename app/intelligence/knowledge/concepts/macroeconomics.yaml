@@ -1,0 +1,29 @@
+metadata:
+  knowledge_id: concept.macroeconomics
+  version: "1.0.0"
+  category: macroeconomics
+  applicable_markets: ["ALL"]
+  applicable_asset_classes: ["ALL"]
+  source_provenance:
+    - source_id: tx_macro_events_policy
+      source_type: internal_policy
+      title: "TradientX Economic Calendar & Macro Release Policy"
+      reference: "app/services/ai/market.py"
+  last_reviewed: "2026-12-15"
+  verification_status: internal_policy
+  priority: recommended
+  precedence_level: 10
+content:
+  title: "Macroeconomic Indicators & Event Interpretation"
+  summary: "Rules for separating previous, forecast, and actual releases, timezones, and market-specific relevance."
+  rules:
+    - rule_id: macro_actual_required
+      statement: "Previous values alone cannot establish an increase or decline; an increase or decrease requires valid actual-versus-previous data."
+    - rule_id: macro_negative_previous
+      statement: "Never describe a negative previous value as an increase or as newly declining when actual data is absent."
+    - rule_id: macro_identical_forecast
+      statement: "Do not describe an indicator (e.g., unemployment) as increasing when previous and forecast values are identical and actual is missing."
+    - rule_id: macro_status_and_tz
+      statement: "Never display released or past events as upcoming; preserve original timezone alongside market-local timezone."
+  prohibited_inferences:
+    - "Do not classify every international release as High relevance for every selected market."

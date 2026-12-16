@@ -133,11 +133,11 @@ def briefing_data(db: Session, window: str, watchlist: list[str]) -> tuple[dict,
         warns.append("None of the available articles mention your watchlist symbols.")
     if (w := age_warning(res.asOf, 3600, "The news feed")):
         warns.append(w)
-    events, ev_warn = upcoming_events(db)
+    events, ev_warn = upcoming_events(db, limit=8)
     if ev_warn:
         warns.append(ev_warn)
-    data = {"window": window, "watchlist": wl, "articles": [_article_data(a) for a in arts[:25]],
-            "watchlist_articles": [_article_data(a) for a in wl_arts[:10]], "upcoming_events": events}
+    data = {"window": window, "watchlist": wl, "articles": [_article_data(a) for a in arts[:15]],
+            "watchlist_articles": [_article_data(a) for a in wl_arts[:8]], "upcoming_events": events}
     return data, warns, res.asOf
 
 

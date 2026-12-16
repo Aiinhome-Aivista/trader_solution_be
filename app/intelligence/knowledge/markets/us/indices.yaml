@@ -1,0 +1,111 @@
+metadata:
+  knowledge_id: market.us.indices
+  version: "1.0.0"
+  category: market_indices
+  applicable_markets: ["US"]
+  applicable_asset_classes: ["equities", "etfs_indices"]
+  source_provenance:
+    - source_id: us_index_specs
+      source_type: exchange_methodology
+      title: "US Benchmark Index Methodology Overview"
+      reference: "S&P DJI / Nasdaq / Yahoo Finance feed mapping"
+  last_reviewed: "2026-12-15"
+  verification_status: requires_authoritative_verification
+  priority: recommended
+  precedence_level: 40
+content:
+  country: "US"
+  indices:
+    - canonical_id: "SP500"
+      provider_symbol: "^GSPC"
+      symbol_verified: false
+      display_name: "S&P 500"
+      default_benchmark: null
+      peer_benchmarks: ["^DJI", "^RUT"]
+      contextual_benchmarks: ["^IXIC"]
+      weighting_methodology: "Float-adjusted market capitalization weighted"
+      expected_constituent_count: 500
+      constituent_count_note: "Targets ~500 leading US companies; constituent security lines can exceed 500 due to dual-class shares, and dashboard sample universe is a subset."
+      effective_date: "2026-01-01"
+      timezone: "America/New_York"
+      trading_session: "09:30-16:00 ET"
+      sector_structure: "Broad 11-sector US large-cap universe"
+      analytical_considerations:
+        - "S&P 500 (^GSPC) has no universal primary benchmark; compare contextually against ^IXIC, ^DJI, or ^RUT only on matching session timestamps."
+      interpretation_limitations:
+        - "Yahoo Finance ^GSPC is a delayed provider feed symbol, not an official exchange dissemination identifier."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: sp500_overview
+          source_type: provider_spec
+          title: "TradientX US Index Mapping"
+          reference: "app/services/ai/market.py & universes.ts"
+    - canonical_id: "NASDAQ100"
+      provider_symbol: "^NDX"
+      symbol_verified: false
+      display_name: "NASDAQ 100"
+      default_benchmark: "^GSPC"
+      peer_benchmarks: ["^IXIC"]
+      weighting_methodology: "Modified market capitalization weighted"
+      expected_constituent_count: 100
+      constituent_count_note: "Targets 100 largest non-financial NASDAQ-listed companies; security lines may exceed 100 when multiple share classes are included."
+      effective_date: "2026-01-01"
+      timezone: "America/New_York"
+      trading_session: "09:30-16:00 ET"
+      sector_structure: "Technology and growth concentrated; excludes financial companies"
+      analytical_considerations:
+        - "Never substitute NASDAQ Composite (^IXIC) for NASDAQ 100 (^NDX)."
+      interpretation_limitations:
+        - "Heavy Technology/Communication weighting can diverge from equal-weighted sector averages."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: ndx_overview
+          source_type: provider_spec
+          title: "TradientX NASDAQ 100 Mapping"
+          reference: "app/services/ai/market.py"
+    - canonical_id: "NASDAQ_COMP"
+      provider_symbol: "^IXIC"
+      symbol_verified: false
+      display_name: "NASDAQ Composite"
+      default_benchmark: "^GSPC"
+      peer_benchmarks: ["^NDX"]
+      weighting_methodology: "Market capitalization weighted"
+      expected_constituent_count: null
+      constituent_count_note: "Broad composite of NASDAQ-listed equities; total constituent count varies continuously with listings and delistings."
+      effective_date: "2026-01-01"
+      timezone: "America/New_York"
+      trading_session: "09:30-16:00 ET"
+      sector_structure: "All NASDAQ-listed sectors"
+      analytical_considerations:
+        - "Distinguish NASDAQ Composite (^IXIC) from NASDAQ 100 (^NDX) in all index comparisons."
+      interpretation_limitations:
+        - "Dashboard sample universe covers only a small subset of total NASDAQ listings."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: ixic_overview
+          source_type: provider_spec
+          title: "TradientX NASDAQ Composite Mapping"
+          reference: "app/services/ai/market.py"
+    - canonical_id: "DOW_JONES"
+      provider_symbol: "^DJI"
+      symbol_verified: false
+      display_name: "Dow Jones Industrial Average"
+      default_benchmark: "^GSPC"
+      peer_benchmarks: ["^IXIC"]
+      weighting_methodology: "Price-weighted (30 blue-chip components)"
+      expected_constituent_count: 30
+      constituent_count_note: "30 component securities; price-weighting means higher-priced shares carry greater index influence."
+      effective_date: "2026-01-01"
+      timezone: "America/New_York"
+      trading_session: "09:30-16:00 ET"
+      sector_structure: "30-stock blue-chip multi-sector selection"
+      analytical_considerations:
+        - "Price-weighted moves can diverge from cap-weighted S&P 500 moves."
+      interpretation_limitations:
+        - "Narrow 30-stock coverage is not representative of total US market breadth."
+      verification_status: requires_authoritative_verification
+      source_provenance:
+        - source_id: dji_overview
+          source_type: provider_spec
+          title: "TradientX Dow Jones Mapping"
+          reference: "app/services/ai/market.py"

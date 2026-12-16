@@ -254,6 +254,19 @@ class OptionsInsights(Lenient):
 class SectorIn(BaseModel):
     sector: str = Field(max_length=40)
     changePct: float = Field(ge=-100, le=1000)
+    count: int | None = Field(default=None, ge=0, le=5000)
+    expectedCount: int | None = Field(default=None, ge=0, le=5000)
+    weightPct: float | None = Field(default=None, ge=0, le=100)
+    asOf: int | None = Field(default=None, ge=0)
+
+
+class ConstituentIn(BaseModel):
+    symbol: str = Field(max_length=20)
+    sector: str | None = Field(default=None, max_length=40)
+    price: float | None = None
+    changePct: float = Field(ge=-100, le=1000)
+    volume: float | None = Field(default=None, ge=0)
+    prevClose: float | None = None
 
 
 class PulseRequest(AiRequest):
@@ -261,16 +274,21 @@ class PulseRequest(AiRequest):
     sectors: list[SectorIn] = Field(default_factory=list, max_length=30)  # as shown on the dashboard (derived from live quotes)
     advancers: int | None = Field(default=None, ge=0, le=5000)
     decliners: int | None = Field(default=None, ge=0, le=5000)
+    unchanged: int | None = Field(default=None, ge=0, le=5000)
+    total_constituents: int | None = Field(default=None, ge=0, le=5000)
+    missing_constituents: int | None = Field(default=None, ge=0, le=5000)
+    constituents: list[ConstituentIn] = Field(default_factory=list, max_length=25)
     universe: str | None = Field(default=None, max_length=60)
+    is_approximate_universe: bool | None = None
+    coverage_note: str | None = Field(default=None, max_length=120)
 
 
 class MarketPulse(Lenient):
-    overview: str
+    overview: str = ""
     bullish_themes: list[str] = Short
     bearish_themes: list[str] = Short
     strongest_sectors: list[str] = Short
     weakest_sectors: list[str] = Short
-    watchlist_developments: list[str] = Short
     upcoming_events: list[str] = Short
     limitations: list[str] = Short
     confidence: Confidence = "Medium"

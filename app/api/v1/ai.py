@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 
-from app.api.deps import current_user
+from app.api.deps import optional_user
 from app.api.v1.research import valid_symbol
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -21,35 +21,37 @@ router = APIRouter(prefix="/ai", tags=["ai"], dependencies=[Depends(rate_limit("
 
 
 @router.get("/status")
-def status(user: User = Depends(current_user), db=Depends(get_db)):
+def status(user: User | None = Depends(optional_user), db=Depends(get_db)):
     """Which providers are configured and reachable, and how much of today's budget the user has used. Exposes no secrets."""
     s = get_settings()
     return {
         "providers": [{"name": p.name, "model": p.model, "reachable": p.available()} for p in get_llm().providers],
-        "tokens_today": tokens_used_today(db, user.id),
+        "tokens_today": tokens_used_today(db, user.id if user else None),
         "daily_budget": s.llm_daily_token_budget,
     }
 
 
 @router.post("/screen/parse", response_model=ScreenSpec)
-def screen_parse(body: ScreenRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def screen_parse(body: ScreenRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     """Turn a plain-English question into a validated filter spec. The client runs it on live quotes."""
-    check_budget(db, user.id)
+    uid = user.id if user else None
+    check_budget(db, uid)
     try:
-        spec, result = screen.parse(body.question, body.sectors)
+        spec, result = screen.parse(body.question, body.sectors, body.countries)
     except LLMUnavailable:
         raise HTTPException(503, "No AI model is reachable right now.") from None
     except (LLMError, screen.ScreenParseError):
         raise HTTPException(502, "The AI model could not understand that question.") from None
-    record(db, user.id, "screen_parse", result)
+    record(db, uid, "screen_parse", result)
     return spec
 
 
 @router.post("/research/narrate", response_model=NarrateResponse)
-def research_narrate(body: NarrateRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def research_narrate(body: NarrateRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     """Plain-language summary of a company note. The model only restates the note's facts; unverifiable figures are flagged."""
     sym = valid_symbol(body.symbol)
-    check_budget(db, user.id)
+    uid = user.id if user else None
+    check_budget(db, uid)
     try:
         note = rs.get_note(sym)
     except rs.SymbolNotFound:
@@ -63,20 +65,22 @@ def research_narrate(body: NarrateRequest, user: User = Depends(current_user), d
     except LLMError:
         raise HTTPException(502, "The AI model could not write the summary.") from None
     if result is not None:  # None = served from cache, no tokens spent
-        record(db, user.id, "research_narrate", result)
+        record(db, uid, "research_narrate", result)
     return out
 
 
 @router.get("/usage")
-def usage(user: User = Depends(current_user), db=Depends(get_db)):
+def usage(user: User | None = Depends(optional_user), db=Depends(get_db)):
     """The caller's own AI usage today: totals against the daily budget, split by feature. Never other users' data."""
     from app.core.database import utcnow
+    uid = user.id if user else None
     start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    user_filter = LlmUsage.user_id == uid if uid is not None else LlmUsage.user_id.is_(None)
     rows = db.execute(select(LlmUsage.purpose, LlmUsage.provider, LlmUsage.model, func.count(), func.sum(LlmUsage.prompt_tokens),
-                             func.sum(LlmUsage.completion_tokens)).where(LlmUsage.user_id == user.id, LlmUsage.created_at >= start)
+                             func.sum(LlmUsage.completion_tokens)).where(user_filter, LlmUsage.created_at >= start)
                       .group_by(LlmUsage.purpose, LlmUsage.provider, LlmUsage.model)).all()
     s = get_settings()
-    used = tokens_used_today(db, user.id)
+    used = tokens_used_today(db, uid)
     return {
         "date": start.strftime("%Y-%m-%d"), "tokens_today": used, "daily_budget": s.llm_daily_token_budget,
         "remaining": max(s.llm_daily_token_budget - used, 0) if s.llm_daily_token_budget else None,
@@ -90,65 +94,65 @@ _E = S.Envelope
 
 
 @router.post("/financial/analyze", response_model=_E[S.FinancialAnalysis])
-def financial_analyze(body: S.FinancialRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def financial_analyze(body: S.FinancialRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return financial.analyze(db, user, body)
 
 
 @router.post("/financial/ask", response_model=_E[S.FinancialAnswer])
-def financial_ask(body: S.FinancialAskRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def financial_ask(body: S.FinancialAskRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return financial.ask(db, user, body)
 
 
 @router.post("/news/sentiment", response_model=_E[S.NewsSentiment])
-def news_sentiment(body: S.NewsSentimentRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def news_sentiment(body: S.NewsSentimentRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return news.sentiment(db, user, body)
 
 
 @router.post("/news/briefing", response_model=_E[S.NewsBriefing])
-def news_briefing(body: S.NewsBriefingRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def news_briefing(body: S.NewsBriefingRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return news.briefing(db, user, body)
 
 
 @router.post("/events/explain", response_model=_E[S.EventExplanation])
-def events_explain(body: S.EventExplainRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def events_explain(body: S.EventExplainRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return news.explain_event(db, user, body)
 
 
 @router.post("/charts/explain", response_model=_E[S.TechnicalExplanation])
-def charts_explain(body: S.TechnicalRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def charts_explain(body: S.TechnicalRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return technical.explain(db, user, body)
 
 
 @router.post("/strategy/build", response_model=_E[S.StrategyDraft])
-def strategy_build(body: S.StrategyBuildRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def strategy_build(body: S.StrategyBuildRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return strategy.build_strategy(db, user, body)
 
 
 @router.post("/strategy/critique", response_model=_E[S.BacktestCritique])
-def strategy_critique(body: S.CritiqueRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def strategy_critique(body: S.CritiqueRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return strategy.critique(db, user, body)
 
 
 @router.post("/options/insights", response_model=_E[S.OptionsInsights])
-def options_insights(body: S.OptionsRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def options_insights(body: S.OptionsRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return options.insights(db, user, body)
 
 
 @router.post("/market/pulse", response_model=_E[S.MarketPulse])
-def market_pulse(body: S.PulseRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def market_pulse(body: S.PulseRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return market.pulse(db, user, body)
 
 
 @router.post("/intelligence/briefing", response_model=_E[S.IntelligenceBriefing])
-def intelligence_briefing(body: S.PulseRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def intelligence_briefing(body: S.PulseRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return market.intelligence(db, user, body)
 
 
 @router.post("/portfolio/analyze", response_model=_E[S.PortfolioAnalysis])
-def portfolio_analyze(body: S.PortfolioRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def portfolio_analyze(body: S.PortfolioRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return portfolio.analyze(db, user, body)
 
 
 @router.post("/alerts/parse", response_model=_E[S.AlertDraft])
-def alerts_parse(body: S.AlertParseRequest, user: User = Depends(current_user), db=Depends(get_db)):
+def alerts_parse(body: S.AlertParseRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
     return alerts.parse(db, user, body)
