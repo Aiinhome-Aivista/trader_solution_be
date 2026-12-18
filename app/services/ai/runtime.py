@@ -14,6 +14,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.intelligence.composer.contracts import ComposedPrompt
 from app.llm import LLMError, LLMUnavailable, get_llm
 from app.llm.usage import check_budget, record
 from app.llm.verify import unverified_in_output
@@ -141,7 +142,14 @@ def _provider_error(e: LLMError) -> HTTPException:
     return HTTPException(502, "The AI provider returned an error.")
 
 
-def _key(purpose: str, data: dict, task: str, scope: str) -> str:
+def _key(
+    purpose: str,
+    data: dict,
+    task: str,
+    scope: str,
+    *,
+    composition_hash: str | None = None,
+) -> str:
     s = get_settings()
     sw = s.llm_mode.lower().strip()
     prov = s.llm_provider.lower().strip()
@@ -155,8 +163,75 @@ def _key(purpose: str, data: dict, task: str, scope: str) -> str:
         model_id = f"local:{s.llm_model or s.local_llm_model}"
     else:
         model_id = f"openrouter:{s.openrouter_model}"
-    blob = json.dumps({"p": purpose, "v": PROMPT_VERSION, "m": model_id, "d": data, "t": task, "u": scope}, sort_keys=True, default=str)
+    blob_dict: dict = {"p": purpose, "v": PROMPT_VERSION, "m": model_id, "d": data, "t": task, "u": scope}
+    if composition_hash is not None:
+        blob_dict["c"] = composition_hash
+    blob = json.dumps(blob_dict, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def _resolve_prompt_inputs(
+    system: str,
+    composed_prompt: ComposedPrompt | None,
+    composition_hash: str | None,
+) -> tuple[str, str | None]:
+    """Resolve effective system prompt and cache-identity hash without silent fallbacks."""
+    if composed_prompt is not None:
+        if not composed_prompt.system_prompt.strip():
+            raise ValueError("composed_prompt.system_prompt must be non-empty.")
+        comp_hash = (composed_prompt.composition_hash or "").strip()
+        if not comp_hash:
+            raise ValueError("composed_prompt.composition_hash must be non-empty.")
+        if composition_hash is not None and composition_hash.strip() != comp_hash:
+            raise ValueError("Explicit composition_hash conflicts with composed_prompt.composition_hash.")
+        return composed_prompt.system_prompt, comp_hash
+
+    if composition_hash is not None:
+        clean_hash = composition_hash.strip()
+        if not clean_hash:
+            raise ValueError("composition_hash must be non-empty when provided.")
+        if not system.strip():
+            raise ValueError("system prompt must be non-empty when composition_hash is provided.")
+        return system, clean_hash
+
+    return system, None
+
+
+def _log_composer_audit(
+    purpose: str,
+    composed_prompt: ComposedPrompt | None,
+    effective_hash: str | None,
+) -> None:
+    """Log non-sensitive composer audit metadata before cache lookup."""
+    if composed_prompt is not None:
+        sev_counts = {"error": 0, "warning": 0, "info": 0}
+        for diag in composed_prompt.diagnostics:
+            sev_counts[diag.severity] = sev_counts.get(diag.severity, 0) + 1
+        diag_codes = [d.code for d in composed_prompt.diagnostics]
+        log.info(
+            "ai composer audit purpose=%s composition_hash=%s capability=%s "
+            "capability_prompt_version=%s knowledge_version_hash=%s "
+            "included_knowledge_ids=%s included_example_ids=%s estimated_tokens=%d "
+            "diagnostic_codes=%s diag_error=%d diag_warning=%d diag_info=%d",
+            purpose,
+            effective_hash,
+            composed_prompt.capability,
+            composed_prompt.capability_prompt_version,
+            composed_prompt.audit.knowledge_version_hash,
+            composed_prompt.audit.included_knowledge_ids,
+            composed_prompt.audit.included_example_ids,
+            composed_prompt.estimated_tokens,
+            diag_codes,
+            sev_counts["error"],
+            sev_counts["warning"],
+            sev_counts["info"],
+        )
+    elif effective_hash is not None:
+        log.info(
+            "ai composer audit purpose=%s composition_hash=%s prompt_mode=hash_only",
+            purpose,
+            effective_hash,
+        )
 
 
 def _confidence(declared: str | None, warnings: list[str], unverified: list[str]) -> str:
@@ -174,7 +249,7 @@ def run(
     user: User | None,
     *,
     purpose: str,
-    system: str,
+    system: str = "",
     task: str,
     data: dict,
     schema: type[BaseModel],
@@ -189,12 +264,16 @@ def run(
     regenerate: bool = False,
     post: PostHook | None = None,
     ttl: int | None = None,
+    composed_prompt: ComposedPrompt | None = None,
+    composition_hash: str | None = None,
 ) -> Envelope:
     s = get_settings()
     warnings = list(warnings or [])
+    effective_system, effective_hash = _resolve_prompt_inputs(system, composed_prompt, composition_hash)
+    _log_composer_audit(purpose, composed_prompt, effective_hash)
     uid = user.id if user is not None else None
     scope = str(uid) if (user_scoped and uid is not None) else ("guest" if user_scoped else "")
-    key = "ai:" + _key(purpose, {"data": data, "in": user_input}, task, scope)
+    key = "ai:" + _key(purpose, {"data": data, "in": user_input}, task, scope, composition_hash=effective_hash)
 
     if regenerate:  # explicit re-run: allowed, but not in a tight loop
         cd = f"aicd:{uid if uid is not None else 'guest'}:{key}"
@@ -212,7 +291,7 @@ def run(
     payload = {"task": task, "data": data}
     if user_input is not None:
         payload["user_input"] = user_input
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(payload, default=str, ensure_ascii=False)}]
+    messages = [{"role": "system", "content": effective_system}, {"role": "user", "content": json.dumps(payload, default=str, ensure_ascii=False)}]
     llm = get_llm()
     out: BaseModel | None = None
     last_result = None

@@ -14,6 +14,7 @@ from app.schemas.ai_insights import (
 from app.schemas.fundamentals import FinancialSummaryResponse
 from app.services import fundamentals_service as fs
 from app.services.ai import runtime
+from app.services.ai.adapters.financial_adapter import prepare_fin_analyze_prompt
 from app.services.ai.common import age_warning, iso, prune, valid_symbol
 from app.services.fundamentals_provider import FundamentalsProviderError
 
@@ -88,17 +89,18 @@ def context(s: FinancialSummaryResponse) -> tuple[dict, list[str], str | None]:
     return data, warns, iso(s.fetchedAt)
 
 
-ANALYZE = build(
-    """Assess financial health from the statements in data. Cover: revenue growth and multi-year trend; gross/operating/net margin
+FIN_ANALYZE_TASK_PROMPT = """Assess financial health from the statements in data. Cover: revenue growth and multi-year trend; gross/operating/net margin
 trends; leverage (debtToEquity, netDebtToEbitda, interestCoverage); free cash flow generation and conversion (use derived_by_code);
 ROE and ROIC; earnings quality (compare net income with operating cash flow); strengths; risks/red flags.
 Mention the fiscal period and currency when citing a figure. 'reported' states the facts with periods; 'interpretation' is your reading.
 If fewer than 3 periods exist, say trends are limited. List data you wanted but did not have in missing_data.
-overall_assessment must be one of: Strong, Moderately Strong, Mixed, Moderately Weak, Weak, Insufficient Data.""",
-    """{"overall_assessment": "...", "summary": "2-3 sentences", "strengths": ["..."], "risks": ["..."],
+overall_assessment must be one of: Strong, Moderately Strong, Mixed, Moderately Weak, Weak, Insufficient Data."""
+
+FIN_ANALYZE_SCHEMA_HINT = """{"overall_assessment": "...", "summary": "2-3 sentences", "strengths": ["..."], "risks": ["..."],
  "metrics_analysis": [{"metric": "...", "reported": "...", "interpretation": "..."}], "missing_data": ["..."],
- "confidence": "High|Medium|Low"}""",
-)
+ "confidence": "High|Medium|Low"}"""
+
+ANALYZE = build(FIN_ANALYZE_TASK_PROMPT, FIN_ANALYZE_SCHEMA_HINT)
 
 ASK = build(
     """Answer the user's question about this company using ONLY the statements in data. Quote the figures (with fiscal period and
@@ -110,9 +112,36 @@ Do not answer with outside or assumed figures.""",
 )
 
 
-def analyze(db: Session, user: User, body: FinancialRequest) -> Envelope[FinancialAnalysis]:
+def analyze(
+    db: Session,
+    user: User,
+    body: FinancialRequest,
+    *,
+    use_composer: bool = False,
+) -> Envelope[FinancialAnalysis]:
     s = load(db, body.symbol, body.period, body.limit)
     data, warns, ts = context(s)
+    if use_composer:
+        prepared = prepare_fin_analyze_prompt(
+            s,
+            task_prompt=FIN_ANALYZE_TASK_PROMPT,
+            schema_hint=FIN_ANALYZE_SCHEMA_HINT,
+            derived_rows=data["derived_by_code"],
+        )
+        return runtime.run(
+            db,
+            user,
+            purpose="fin_analyze",
+            task="Financial health and red-flag digest",
+            data=data,
+            schema=FinancialAnalysis,
+            data_ts=ts,
+            sources=[f"Financial statements: {s.source}"],
+            warnings=warns,
+            max_tokens=1800,
+            regenerate=body.regenerate,
+            composed_prompt=prepared.composed_prompt,
+        )
     return runtime.run(db, user, purpose="fin_analyze", system=ANALYZE, task="Financial health and red-flag digest", data=data,
                        schema=FinancialAnalysis, data_ts=ts, sources=[f"Financial statements: {s.source}"], warnings=warns,
                        max_tokens=1800, regenerate=body.regenerate)
