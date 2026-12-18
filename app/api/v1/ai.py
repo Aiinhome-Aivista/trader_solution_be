@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 
@@ -18,6 +20,7 @@ from app.services import research_service as rs
 from app.services.ai import alerts, financial, market, news, options, portfolio, strategy, technical
 
 router = APIRouter(prefix="/ai", tags=["ai"], dependencies=[Depends(rate_limit("ai", get_settings().ai_rate_limit_per_minute, 60))])
+log = logging.getLogger("app.ai")
 
 
 @router.get("/status")
@@ -95,6 +98,14 @@ _E = S.Envelope
 
 @router.post("/financial/analyze", response_model=_E[S.FinancialAnalysis])
 def financial_analyze(body: S.FinancialRequest, user: User | None = Depends(optional_user), db=Depends(get_db)):
+    use_composer = bool(get_settings().fin_analyze_composer_enabled)
+    log.info(
+        "ai fin_analyze route capability=fin_analyze path=%s feature_flag=%s",
+        "composer" if use_composer else "legacy",
+        use_composer,
+    )
+    if use_composer:
+        return financial.analyze(db, user, body, use_composer=True)
     return financial.analyze(db, user, body)
 
 

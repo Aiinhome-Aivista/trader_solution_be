@@ -287,3 +287,130 @@ def test_past_vs_upcoming_events_separation(monkeypatch):
     assert status == "available"
     assert len(upcoming) == 1 and upcoming[0]["event"] == "WPI Inflation" and upcoming[0]["status"] == "upcoming"
     assert len(released) == 1 and released[0]["event"] == "CPI YoY" and released[0]["status"] == "released"
+
+
+def test_nifty50_canonical_coverage_and_breadth_integrity() -> None:
+    # 1. NIFTY 50 with all 50 constituents -> full coverage
+    b_full = mkt_ai.compute_breadth(
+        PulseRequest(
+            universe="NIFTY 50",
+            advancers=30,
+            decliners=20,
+            unchanged=0,
+            total_constituents=50,
+            missing_constituents=0,
+            is_approximate_universe=False,
+        )
+    )
+    assert b_full["expected_constituents"] == 50
+    assert b_full["loaded_constituents"] == 50
+    assert b_full["missing_constituents"] == 0
+    assert b_full["coverage_pct"] == 100.0
+    assert b_full["partial_coverage"] is False
+    assert b_full["approximate_coverage"] is False
+
+    # 2 & 3. NIFTY 50 with 47 loaded (caller wrongly sends total_constituents=47, missing=0) -> 47/50, 94.0%, 3 missing
+    b_47 = mkt_ai.compute_breadth(
+        PulseRequest(
+            universe="NIFTY 50",
+            advancers=33,
+            decliners=14,
+            unchanged=0,
+            total_constituents=47,
+            missing_constituents=0,
+            is_approximate_universe=False,
+        )
+    )
+    assert b_47["expected_constituents"] == 50
+    assert b_47["total_constituents"] == 50
+    assert b_47["loaded_constituents"] == 47
+    assert b_47["missing_constituents"] == 3
+    assert b_47["coverage_pct"] == 94.0
+    assert b_47["coverage_status"] == "partial"
+    assert b_47["partial_coverage"] is True
+    assert b_47["approximate_coverage"] is False
+    assert b_47["advancing_pct"] == 70.21
+    assert b_47["declining_pct"] == 29.79
+
+    # 4. Sanitizer rejects false full-50-stock claims and appends partial 47/50 disclosure
+    data = {
+        "universe": "NIFTY 50",
+        "universe_country": "IN",
+        "breadth": b_47,
+        "sectors": [{"sector": "Financials", "avg_change_pct": 0.5, "relative_to_benchmark_pp": 0.1}],
+        "indices": [{"symbol": "^NSEI", "name": "NIFTY 50", "changePct": 0.4}],
+        "headlines": [],
+        "upcoming_events": [],
+        "released_events": [],
+    }
+    raw_out = MarketPulse(
+        overview="NIFTY 50 gained 0.40%. 70.21% advanced across the full 50-stock universe.",
+        confidence="High",
+    )
+    clean_out, _warns, meta = mkt_ai._sanitize_pulse_output(raw_out, data)
+    assert "full 50-stock" not in clean_out.overview.lower()
+    assert "false_full_coverage_claim" in meta["removed_reasons"]
+    assert "47 of 50 constituents loaded, 94.0%; 3 missing" in clean_out.overview
+
+    # 5. Confidence governance never returns High when NIFTY 50 coverage is incomplete
+    conf, reasons = mkt_ai.compute_pulse_confidence(
+        {**data, "index_comparison": {"relative_status": "in_line"}, "source_status": {"news": "available", "events": "available"}},
+        [],
+    )
+    assert conf in ("Medium", "Low")
+    assert conf != "High"
+    assert any("47/50 loaded, 94.0%; 3 missing" in r for r in reasons)
+
+
+def test_breadth_duplicate_and_invalid_constituents_and_nasdaq_regression() -> None:
+    # 6 & 7. Duplicate & invalid symbols excluded from loaded count
+    b_dup = mkt_ai.compute_breadth(
+        PulseRequest(
+            universe="NIFTY 50",
+            constituents=[
+                ConstituentIn(symbol="RELIANCE.NS", changePct=1.0),
+                ConstituentIn(symbol="reliance.ns", changePct=1.0),
+                ConstituentIn(symbol="BAD$SYM", changePct=2.0),
+                ConstituentIn(symbol="   ", changePct=-1.0),
+                ConstituentIn(symbol="TCS.NS", changePct=-0.5),
+            ],
+        )
+    )
+    assert b_dup["loaded_constituents"] == 2
+    assert b_dup["expected_constituents"] == 50
+    assert b_dup["missing_constituents"] == 48
+
+    # 8. NASDAQ 91-stock approximate universe regression preserved
+    b_ndx = mkt_ai.compute_breadth(
+        PulseRequest(
+            universe="Nasdaq 100",
+            advancers=50,
+            decliners=41,
+            unchanged=0,
+            total_constituents=91,
+            is_approximate_universe=True,
+        )
+    )
+    assert b_ndx["approximate_coverage"] is True
+    assert b_ndx["partial_coverage"] is True
+    assert b_ndx["coverage_pct"] is None
+
+    # 9. Sector calculations remain consistent
+    sa = mkt_ai.analyze_sectors([SectorIn(name="IT", changePct=1.2, weightPct=25.0)], benchmark_change_pct=0.4)
+    assert sa["strongest"][0]["sector"] == "IT"
+    assert sa["strongest"][0]["relative_to_benchmark_pp"] == 0.8
+
+
+def test_nifty50_watchlist_isolation(monkeypatch) -> None:
+    # 10. Watchlist symbols are excluded when include_watchlist=False
+    monkeypatch.setattr(mkt_ai, "_quotes", lambda syms: _mock_quotes(syms))
+    monkeypatch.setattr(mkt_ai, "_pulse_news", lambda *_a, **_kw: ([], "available"))
+    monkeypatch.setattr(mkt_ai, "_pulse_events", lambda *_a, **_kw: ([], [], "available", None))
+    monkeypatch.setattr(mkt_ai, "_corporate_events", lambda *_a, **_kw: [])
+    monkeypatch.setattr(mkt_ai, "_period_returns", lambda *_a, **_kw: ({}, []))
+    body = PulseRequest(universe="NIFTY 50", watchlist=["AAPL", "MSFT"], advancers=33, decliners=14, unchanged=0)
+    data, warns, _latest = mkt_ai.pulse_context(SimpleNamespace(), body, include_watchlist=False)
+    assert "watchlist_quotes" not in data
+    assert data["breadth"]["expected_constituents"] == 50
+    assert data["breadth"]["missing_constituents"] == 3
+    assert any("3 constituents in NIFTY 50 were missing live quotes" in w for w in warns)

@@ -20,6 +20,7 @@ class CompanyProfileResponse(BaseModel):
     price: float | None = None
     source: str
     updatedAt: int
+    observedAt: int | None = None
 
 
 class IncomeStatementPeriod(BaseModel):

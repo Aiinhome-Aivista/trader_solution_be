@@ -1,4 +1,6 @@
 """Financial Statements intelligence: health digest and statement Q&A, grounded in the loaded FinancialSummaryResponse."""
+import logging
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -14,14 +16,19 @@ from app.schemas.ai_insights import (
 from app.schemas.fundamentals import FinancialSummaryResponse
 from app.services import fundamentals_service as fs
 from app.services.ai import runtime
-from app.services.ai.adapters.financial_adapter import prepare_fin_analyze_prompt
+from app.services.ai.adapters.financial_adapter import (
+    evaluate_fin_analyze_output,
+    prepare_fin_analyze_prompt,
+)
 from app.services.ai.common import age_warning, iso, prune, valid_symbol
 from app.services.fundamentals_provider import FundamentalsProviderError
 
-INCOME = ["totalRevenue", "grossProfit", "operatingIncome", "ebitda", "netIncome", "dilutedEps", "revenueGrowthPct", "netIncomeGrowthPct",
-          "operatingIncomeGrowthPct", "epsGrowthPct"]
-BALANCE = ["cashAndEquivalents", "totalAssets", "totalLiabilities", "totalEquity", "totalDebt", "netDebt", "debtToEquity", "currentRatio",
-           "totalCurrentAssets", "totalCurrentLiabilities", "longTermDebt"]
+log = logging.getLogger("app.ai")
+
+INCOME = ["totalRevenue", "costOfRevenue", "grossProfit", "totalOperatingExpenses", "operatingIncome", "ebitda", "ebit", "interestExpense",
+          "netIncome", "dilutedEps", "revenueGrowthPct", "netIncomeGrowthPct", "operatingIncomeGrowthPct", "epsGrowthPct"]
+BALANCE = ["cashAndEquivalents", "inventory", "totalAssets", "totalLiabilities", "totalEquity", "totalDebt", "netDebt", "debtToEquity",
+           "currentRatio", "totalCurrentAssets", "totalCurrentLiabilities", "longTermDebt"]
 CASH = ["operatingCashFlow", "capitalExpenditures", "freeCashFlow", "investingCashFlow", "financingCashFlow", "dividendsPaid",
         "stockRepurchased", "netChangeInCash"]
 RATIOS = ["grossMargin", "operatingMargin", "netMargin", "roa", "roe", "roic", "currentRatio", "quickRatio", "debtToEquity",
@@ -128,20 +135,64 @@ def analyze(
             schema_hint=FIN_ANALYZE_SCHEMA_HINT,
             derived_rows=data["derived_by_code"],
         )
-        return runtime.run(
-            db,
-            user,
-            purpose="fin_analyze",
-            task="Financial health and red-flag digest",
-            data=data,
-            schema=FinancialAnalysis,
-            data_ts=ts,
-            sources=[f"Financial statements: {s.source}"],
-            warnings=warns,
-            max_tokens=1800,
-            regenerate=body.regenerate,
-            composed_prompt=prepared.composed_prompt,
+        post_failed = False
+
+        def _post_hook(out: FinancialAnalysis, _d: dict) -> tuple[FinancialAnalysis, list[str]]:
+            nonlocal post_failed
+            try:
+                updated, extra_warns, report = evaluate_fin_analyze_output(out, prepared)
+            except Exception as exc:
+                post_failed = True
+                log.warning(
+                    "ai fin_analyze failure capability=fin_analyze path=composer stage=post_validation error_type=%s",
+                    type(exc).__name__,
+                )
+                raise
+            downgrades = sum(1 for i in report.issues if i.action == "downgrade_confidence")
+            log.info(
+                "ai fin_analyze post_validation capability=fin_analyze path=composer executed=True "
+                "overall_status=%s rejected_claims=%d unresolved_claims=%d confidence_downgrades=%d "
+                "final_confidence=%s composition_hash=%s",
+                report.overall_status,
+                len(report.rejected_claim_ids),
+                len(report.unresolved_claim_ids),
+                downgrades,
+                updated.confidence,
+                prepared.composed_prompt.composition_hash,
+            )
+            return updated, extra_warns
+
+        try:
+            env = runtime.run(
+                db,
+                user,
+                purpose="fin_analyze",
+                task="Financial health and red-flag digest",
+                data=data,
+                schema=FinancialAnalysis,
+                data_ts=ts,
+                sources=[f"Financial statements: {s.source}"],
+                warnings=warns,
+                max_tokens=1800,
+                regenerate=body.regenerate,
+                post=_post_hook,  # type: ignore[arg-type]
+                composed_prompt=prepared.composed_prompt,
+            )
+        except HTTPException as exc:
+            if not post_failed:
+                stage = "schema_validation" if "could not be validated" in str(exc.detail) else "llm_execution"
+                log.warning(
+                    "ai fin_analyze failure capability=fin_analyze path=composer stage=%s error_type=%s",
+                    stage,
+                    type(exc).__name__,
+                )
+            raise
+        log.info(
+            "ai fin_analyze composer cache capability=fin_analyze path=composer cache=%s composition_hash=%s",
+            "hit" if env.meta.cached else "miss",
+            prepared.composed_prompt.composition_hash,
         )
+        return env
     return runtime.run(db, user, purpose="fin_analyze", system=ANALYZE, task="Financial health and red-flag digest", data=data,
                        schema=FinancialAnalysis, data_ts=ts, sources=[f"Financial statements: {s.source}"], warnings=warns,
                        max_tokens=1800, regenerate=body.regenerate)

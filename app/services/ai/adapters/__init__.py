@@ -6,9 +6,12 @@ from app.services.ai.adapters.financial_adapter import (
     FinAnalyzeAdapterResult,
     build_fin_analyze_compose_request,
     build_fin_analyze_evidence,
+    extract_fin_analyze_claims,
     prepare_fin_analyze_prompt,
     resolve_fin_analyze_context,
     select_fin_analyze_knowledge,
+    validate_fin_analyze_fundamental_claim,
+    validate_fin_analyze_output,
 )
 
 __all__ = [
@@ -17,7 +20,10 @@ __all__ = [
     "FinAnalyzeAdapterResult",
     "build_fin_analyze_compose_request",
     "build_fin_analyze_evidence",
+    "extract_fin_analyze_claims",
     "prepare_fin_analyze_prompt",
     "resolve_fin_analyze_context",
     "select_fin_analyze_knowledge",
+    "validate_fin_analyze_fundamental_claim",
+    "validate_fin_analyze_output",
 ]

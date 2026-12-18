@@ -212,3 +212,117 @@ def test_all_seven_fundamentals_endpoints():
                 assert r.status_code == 200, f"{url} -> {r.status_code}: {r.text}"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_profile_provider_price_and_observed_at_provenance() -> None:
+    from app.services.fundamentals_provider import (
+        FinnhubFundamentalsProvider,
+        FmpFundamentalsProvider,
+        YahooFundamentalsProvider,
+    )
+
+    # 1. FMP extracts price and keeps observedAt=None
+    fmp = FmpFundamentalsProvider()
+    with (
+        patch.object(fmp, "_key", return_value="fake-key"),
+        patch(
+            "app.services.fundamentals_provider._http_get_json",
+            return_value=[{"companyName": "Apple Inc.", "mktCap": 3e12, "price": 195.5, "currency": "USD"}],
+        ),
+    ):
+        p_fmp = fmp.fetch_profile("AAPL")
+    assert p_fmp["price"] == 195.5
+    assert p_fmp["marketCap"] == 3e12
+    assert p_fmp["observedAt"] is None
+    assert isinstance(p_fmp["updatedAt"], int)
+
+    # 2. Finnhub retains price=None and observedAt=None
+    fh = FinnhubFundamentalsProvider()
+    with (
+        patch.object(fh, "_key", return_value="fake-key"),
+        patch(
+            "app.services.fundamentals_provider._http_get_json",
+            return_value={"name": "Apple Inc.", "marketCapitalization": 3000000.0, "currency": "USD"},
+        ),
+    ):
+        p_fh = fh.fetch_profile("AAPL")
+    assert p_fh["price"] is None
+    assert p_fh["marketCap"] == 3000000.0 * 1e6
+    assert p_fh["observedAt"] is None
+
+    # 3-8. Yahoo extracts regularMarketPrice, regularMarketTime, marketCap, currency; handles missing/invalid timestamp
+    yh = YahooFundamentalsProvider()
+    with patch.object(
+        yh,
+        "_quote_summary",
+        return_value=(
+            {"assetProfile": {"country": "United States"}, "financialData": {}},
+            {
+                "longName": "Apple Inc.",
+                "currency": "USD",
+                "marketCap": 3e12,
+                "regularMarketPrice": 201.25,
+                "regularMarketTime": 1796980000,
+            },
+        ),
+    ):
+        p_yh = yh.fetch_profile("AAPL")
+    assert p_yh["price"] == 201.25
+    assert p_yh["marketCap"] == 3e12
+    assert p_yh["currency"] == "USD"
+    assert p_yh["observedAt"] == 1796980000
+    assert p_yh["updatedAt"] != 1796980000
+
+    for bad_ts in (None, 0, -5, "bad", float("nan")):
+        with patch.object(
+            yh,
+            "_quote_summary",
+            return_value=(
+                {"assetProfile": {}, "financialData": {}},
+                {"longName": "Apple Inc.", "currency": "USD", "marketCap": 3e12, "regularMarketPrice": 201.25, "regularMarketTime": bad_ts},
+            ),
+        ):
+            p_bad = yh.fetch_profile("AAPL")
+        assert p_bad["price"] == 201.25
+        assert p_bad["marketCap"] == 3e12
+        assert p_bad["observedAt"] is None
+
+
+def test_profile_cache_preserves_observed_at_and_legacy_none() -> None:
+    fake_cache: dict = {}
+    fresh_prof = {
+        "symbol": "AAPL",
+        "companyName": "Apple Inc.",
+        "currency": "USD",
+        "marketCap": 3e12,
+        "price": 201.25,
+        "source": "Yahoo Finance",
+        "updatedAt": 1796990000,
+        "observedAt": 1796980000,
+    }
+    with (
+        patch("app.services.fundamentals_service.cache_get", side_effect=lambda k: fake_cache.get(k)),
+        patch("app.services.fundamentals_service.cache_set", side_effect=lambda k, v, ttl=None: fake_cache.__setitem__(k, v)),
+        patch.object(fs.provider, "fetch_profile", return_value=fresh_prof),
+    ):
+        r1 = fs.get_profile(None, "AAPL")
+        assert r1.observedAt == 1796980000
+        # Cached hit retains original observedAt
+        r2 = fs.get_profile(None, "AAPL")
+        assert r2.observedAt == 1796980000
+        assert r2.updatedAt == 1796990000
+
+    # Legacy cached profile without observedAt loads with None
+    legacy_cache = {
+        "fund:prof:AAPL": {
+            "symbol": "AAPL",
+            "companyName": "Apple Inc.",
+            "currency": "USD",
+            "marketCap": 3e12,
+            "source": "Financial Modeling Prep",
+            "updatedAt": 1796990000,
+        }
+    }
+    with patch("app.services.fundamentals_service.cache_get", side_effect=lambda k: legacy_cache.get(k)):
+        r_leg = fs.get_profile(None, "AAPL")
+    assert r_leg.observedAt is None

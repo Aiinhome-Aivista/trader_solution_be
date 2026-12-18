@@ -126,7 +126,7 @@ _MARKET_TZ = {
 PULSE = build(
     """Write a daily market pulse from data ONLY.
 Focus strictly on the selected universe (data.breadth.universe), its coverage (coverage_pct) and breadth (advancing_pct, declining_pct, breadth_direction), data.indices, data.index_comparison (daily/weekly/monthly kept separate), data.volatility (if present), data.sector_analysis, data.bank_subgroups (if present for NIFTY Bank), data.constituents, data.headlines, and data.upcoming_events:
-- overview: 2-3 sentences of clean natural-language prose summarizing data.breadth.universe, index return (only if present in data.indices; never invent one), benchmark return and relative performance in percentage points (if data.index_comparison is present; never confuse negative relative performance with a negative absolute return), breadth_direction and coverage (disclose approximate coverage if data.breadth.approximate_coverage is true), key sector performance (only classify positive returns as positive/bullish and negative returns as negative/bearish), VIX (if present), and relevant upcoming events. NEVER include internal field names, evidence tiers, validation states, source identifiers, or repeated sector labels in overview.
+- overview: 2-3 sentences of clean natural-language prose summarizing data.breadth.universe, index return (only if present in data.indices; never invent one), benchmark return and relative performance in percentage points (if data.index_comparison is present; never confuse negative relative performance with a negative absolute return), breadth_direction and coverage (disclose approximate coverage if data.breadth.approximate_coverage is true; if data.breadth.partial_coverage is true with missing_constituents > 0, explicitly state loaded_constituents of expected_constituents and coverage_pct and never claim full universe coverage, noting breadth percentages use loaded_constituents as denominator), key sector performance (only classify positive returns as positive/bullish and negative returns as negative/bearish), VIX (if present), and relevant upcoming events. NEVER include internal field names, evidence tiers, validation states, source identifiers, or repeated sector labels in overview.
 - bullish_themes / bearish_themes: ONLY themes directly backed by positive/negative moves in data, headlines, or events. NEVER invent claims about Bitcoin, oil, or earnings unless present in data.headlines. NEVER classify a negative absolute return as bullish or positive performance (even if relative performance is positive—call that relative resilience only). NEVER classify a positive sector as bearish. NEVER say advancers/decliners dominate when breadth_direction disagrees. NEVER make forward-looking predictions (e.g. likely to recover, bounce back, about to reverse) or unsupported causal claims (e.g. inflation concerns, geopolitical causes without evidence).
 - strongest_sectors / weakest_sectors: from data.sector_analysis.strongest (descending) and data.sector_analysis.weakest (ascending). For NIFTY Bank, use Private Banks vs PSU Banks and do NOT mix individual bank stocks into sector fields.
 - VIX: if data.volatility is present, interpret VIX falling as decreasing implied volatility expectations and VIX rising as increasing implied volatility expectations (never as an automatic crash, never attribute causes without evidence, and never place VIX in both bullish and bearish themes). If data.volatility is absent, do not make definitive volatility-regime claims.
@@ -239,13 +239,30 @@ def _validate_index_identity(idx: list[dict], universe: str | None) -> tuple[boo
     return True, None
 
 
+_VALID_CONSTITUENT_RE = re.compile(r"^[A-Z0-9.\-^=]{1,20}$")
+
+
+def _canonical_expected_constituents(universe: str | None) -> int | None:
+    u = " ".join((universe or "").strip().lower().split())
+    if not u:
+        return None
+    if any(sub in u for sub in ("next 50", "next50", "bank", "it", "financial", "midcap")):
+        return None
+    if "nifty 50" in u or "nifty50" in u:
+        return 50
+    return None
+
+
 def compute_breadth(body: PulseRequest) -> dict:
     adv = body.advancers
     dec = body.decliners
     unch = body.unchanged
     seen_c: dict[str, float] = {}
     for c in body.constituents:
-        seen_c[c.symbol.upper()] = c.changePct
+        sym = c.symbol.strip().upper()
+        if not sym or not _VALID_CONSTITUENT_RE.match(sym) or not math.isfinite(c.changePct):
+            continue
+        seen_c[sym] = c.changePct
 
     breadth_valid = True
     breadth_error: str | None = None
@@ -260,17 +277,23 @@ def compute_breadth(body: PulseRequest) -> dict:
 
     unch = unch if unch is not None else 0
     loaded = (adv or 0) + (dec or 0) + unch if (adv is not None and dec is not None) else 0
-    total_c = body.total_constituents if body.total_constituents is not None else (loaded + (body.missing_constituents or 0) or None)
-    missing_c = body.missing_constituents if body.missing_constituents is not None else (
-        max(0, total_c - loaded) if (total_c is not None and loaded > 0) else None
-    )
+    canon_expected = _canonical_expected_constituents(body.universe)
     cov_note = clean_text(body.coverage_note, 120)
     uni_low = (body.universe or "").lower()
-    is_approx = bool(
-        body.is_approximate_universe
-        or (cov_note and any(k in cov_note.lower() for k in ("approximate", "partial", "sample")))
-        or ("nasdaq 100" in uni_low and loaded > 0 and loaded < 100 and not missing_c)
-    )
+    if canon_expected is not None:
+        total_c = canon_expected
+        missing_c = max(0, total_c - loaded) if loaded > 0 else (body.missing_constituents if body.missing_constituents is not None else total_c)
+        is_approx = False
+    else:
+        total_c = body.total_constituents if body.total_constituents is not None else (loaded + (body.missing_constituents or 0) or None)
+        missing_c = body.missing_constituents if body.missing_constituents is not None else (
+            max(0, total_c - loaded) if (total_c is not None and loaded > 0) else None
+        )
+        is_approx = bool(
+            body.is_approximate_universe
+            or (cov_note and any(k in cov_note.lower() for k in ("approximate", "partial", "sample")))
+            or ("nasdaq 100" in uni_low and loaded > 0 and loaded < 100 and not missing_c)
+        )
     if is_approx and not missing_c:
         coverage_pct = None
         coverage_status = "approximate"
@@ -983,6 +1006,10 @@ def compute_pulse_confidence(data: dict, warns: list[str], *, now_ts: float | No
         reasons.append(f"High missing constituent ratio ({missing_c}/{total_c}).")
     elif missing_ratio > 0.15:
         reasons.append(f"Partial constituent coverage ({missing_c}/{total_c} missing).")
+    elif missing_c > 0:
+        loaded_n = breadth.get("loaded_constituents")
+        cov_pct = breadth.get("coverage_pct")
+        reasons.append(f"Incomplete constituent coverage ({loaded_n}/{total_c} loaded, {cov_pct}%; {missing_c} missing).")
     if has_stale:
         reasons.append("One or more market/news feeds are stale or unavailable.")
     if src_status.get("news") != "available":
@@ -1209,6 +1236,15 @@ def _deterministic_overview_fallback(data: dict, canon_strong: list[str], canon_
             f"Coverage is based on an approximate constituent list ({loaded_n} loaded constituents); "
             "full index completeness is not established."
         )
+    elif breadth.get("partial_coverage") and (breadth.get("missing_constituents") or 0) > 0:
+        loaded_n = breadth.get("loaded_constituents")
+        total_n = breadth.get("expected_constituents")
+        cov_pct = breadth.get("coverage_pct")
+        missing_n = breadth.get("missing_constituents")
+        parts.append(
+            f"Coverage is partial ({loaded_n} of {total_n} constituents loaded, {cov_pct}%; {missing_n} missing); "
+            f"breadth percentages reflect the {loaded_n} loaded constituents."
+        )
     return " ".join(parts) or f"{uni} market summary generated from canonical snapshot."
 
 
@@ -1326,6 +1362,20 @@ def _sanitize_pulse_output(out: MarketPulse, data: dict) -> tuple[MarketPulse, l
             return False
         if full_coverage and any(k in low for k in ("partial coverage", "partially covered", "incomplete coverage", "missing constituents")):
             removed_reasons.append("coverage_contradiction")
+            return False
+        if breadth.get("partial_coverage") and any(
+            k in low
+            for k in (
+                "full 50-stock",
+                "full universe",
+                "full index coverage",
+                "complete universe",
+                "100% coverage",
+                "all 50 constituents",
+                "all 50 stocks",
+            )
+        ):
+            removed_reasons.append("false_full_coverage_claim")
             return False
         if not has_cross and any(k in low for k in ("bitcoin", "btc-usd", "cryptocurrency")) and "bitcoin" not in headline_blob:
             removed_reasons.append("unsupported_cross_asset_claim")
@@ -1564,6 +1614,17 @@ def _sanitize_pulse_output(out: MarketPulse, data: dict) -> tuple[MarketPulse, l
                 else "Coverage reflects an approximate constituent list rather than confirmed full-index membership."
             )
             clean_ov = f"{clean_ov} {cov_clause}"
+    elif clean_ov and breadth.get("partial_coverage") and (breadth.get("missing_constituents") or 0) > 0:
+        low_ov = clean_ov.lower()
+        loaded_n = breadth.get("loaded_constituents")
+        total_n = breadth.get("expected_constituents")
+        cov_pct = breadth.get("coverage_pct")
+        missing_n = breadth.get("missing_constituents")
+        if not any(k in low_ov for k in ("partial", "incomplete", "missing", f"of {total_n}")):
+            clean_ov = (
+                f"{clean_ov} Coverage is partial ({loaded_n} of {total_n} constituents loaded, {cov_pct}%; "
+                f"{missing_n} missing); breadth percentages reflect the {loaded_n} loaded constituents."
+            )
     bullish = _dedupe_clean(out.bullish_themes, role="bullish")
     bearish = _dedupe_clean(out.bearish_themes, role="bearish")
     bull_low = {b.lower() for b in bullish}

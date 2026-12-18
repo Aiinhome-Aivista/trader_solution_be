@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     ai_rate_limit_per_minute: int = 30  # per client on /ai/*
     ai_regenerate_cooldown_seconds: int = 5  # same user + same analysis cannot be re-run faster than this
     ai_cache_ttl_seconds: int = 1800
+    fin_analyze_composer_enabled: bool = False  # server-side opt-in gate for FIN_ANALYZE composer route
 
     finnhub_api_key: SecretStr | None = None
     fmp_api_key: SecretStr | None = None

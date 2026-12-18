@@ -33,6 +33,18 @@ def _num(val) -> float | None:
         return None
 
 
+def _epoch_seconds(val) -> int | None:
+    if val is None or isinstance(val, bool) or val == "":
+        return None
+    try:
+        f = float(val)
+        if f != f or f <= 0 or f in (float("inf"), float("-inf")):
+            return None
+        return int(f)
+    except (TypeError, ValueError):
+        return None
+
+
 def _date_from_raw(val) -> str | None:
     if val is None:
         return None
@@ -115,8 +127,10 @@ class FmpFundamentalsProvider(BaseFundamentalsProvider):
             "website": x.get("website") or None,
             "description": x.get("description") or None,
             "marketCap": _num(x.get("mktCap") or x.get("marketCap")),
+            "price": _num(x.get("price")),
             "source": self.name,
             "updatedAt": int(time.time()),
+            "observedAt": None,
         }
 
     def fetch_statement(self, symbol: str, statement_type: str, period_type: str, limit: int = 8) -> list[dict]:
@@ -276,8 +290,10 @@ class FinnhubFundamentalsProvider(BaseFundamentalsProvider):
             "website": x.get("weburl") or None,
             "description": None,
             "marketCap": mcap * 1e6 if mcap is not None else None,
+            "price": None,
             "source": self.name,
             "updatedAt": int(time.time()),
+            "observedAt": None,
         }
 
     def fetch_statement(self, symbol: str, statement_type: str, period_type: str, limit: int = 8) -> list[dict]:
@@ -364,6 +380,7 @@ class YahooFundamentalsProvider(BaseFundamentalsProvider):
             "price": _num(q_meta.get("regularMarketPrice")),
             "source": self.name,
             "updatedAt": int(time.time()),
+            "observedAt": _epoch_seconds(q_meta.get("regularMarketTime")),
         }
 
     def fetch_statement(self, symbol: str, statement_type: str, period_type: str, limit: int = 8) -> list[dict]:
